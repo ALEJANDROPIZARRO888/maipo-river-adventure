@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>El video de tu bajada — Maipo River Adventure</title>
+<link rel="icon" href="/favicon.ico">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#f2f2f3; --text:#1d1f20; --accent:#5980a6; --a700:#416180; --a900:#1d2d3d; --line:rgba(29,31,32,.16); --muted:rgba(29,31,32,.62); --tint:#e8eef4; --bad:#a12727; }
+  * { box-sizing:border-box; border-radius:0; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 16px/1.55 Barlow,system-ui,sans-serif; }
+  h1 { font-family:'Barlow Condensed',system-ui,sans-serif; font-weight:600; line-height:1.05; margin:0; font-size:clamp(32px,7vw,44px); }
+  h2 { font-family:'Barlow Condensed',system-ui,sans-serif; font-weight:600; font-size:22px; margin:0 0 6px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .wrap { max-width:560px; margin:0 auto; padding:24px 16px 60px; }
+  .top { display:flex; gap:14px; align-items:center; padding-bottom:16px; border-bottom:1px solid var(--line); margin-bottom:18px; }
+  .logo { width:56px; height:56px; background:var(--a900); display:grid; place-items:center; flex:none; } .logo img { width:44px; }
+  .kicker { font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--a700); }
+  .sub { color:var(--muted); font-size:14px; }
+  .card { position:relative; border:1px solid var(--line); padding:16px; margin:16px 0; }
+  .card::before,.card::after { content:'+'; position:absolute; font:500 14px/1 Barlow; color:var(--accent); } .card::before { top:-8px; left:-5px; } .card::after { bottom:-8px; right:-5px; }
+  .precio { font:700 48px/1 'Barlow Condensed'; color:var(--a900); }
+  .btn { font:600 16px 'Barlow Condensed'; text-transform:uppercase; letter-spacing:.06em; min-height:48px; padding:0 18px; border:0; background:var(--accent); color:#fff; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; text-decoration:none; width:100%; }
+  label { display:block; font:600 12px Barlow; text-transform:uppercase; letter-spacing:.08em; margin:12px 0 4px; }
+  input { width:100%; font:500 16px Barlow; min-height:46px; padding:0 12px; border:1px solid var(--line); background:#fff; }
+  .err { color:var(--bad); font-weight:600; margin-top:10px; } .ok { background:var(--tint); border:1px solid #b9c9da; padding:12px; }
+  ol { padding-left:20px; margin:0; } li { margin:6px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><div class="logo"><img src="/logo.png" alt="Maipo River Adventure"></div>
+    <div><div class="kicker">Maipo River Adventure · video</div><h1>El video de tu bajada</h1><div class="sub" id="detalle">Cargando…</div></div></div>
+  <div id="cuerpo"></div>
+</div>
+<script>
+{
+  const $ = s => document.querySelector(s);
+  const tk = new URLSearchParams(location.search).get('v') || '';
+  const clp = n => '$' + Number(n || 0).toLocaleString('es-CL');
+  const TRAMOS = { san_alfonso_melocoton: 'San Alfonso — Melocotón', melocoton_san_jose: 'Melocotón — San José', seccion_completa: 'Sección completa' };
+  const msg = t => { const p = document.createElement('p'); p.textContent = t; $('#cuerpo').replaceChildren(p); };
+  fetch('/api/videos?v=' + encodeURIComponent(tk)).then(async r => {
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $('#detalle').textContent = ''; msg(r.status === 410 ? 'Este enlace ya venció (vale 15 días). Si igual quieres el video, escríbenos a maiporiveradventure@gmail.com.' : 'No encontramos este enlace. Revisa que esté completo.'); return; }
+    const vence = new Date(j.vence).toLocaleDateString('es-CL', { day: 'numeric', month: 'long', timeZone: 'America/Santiago' });
+    $('#detalle').textContent = `${j.fechaTexto} · ${j.horario}${TRAMOS[j.tramo] ? ' · ' + TRAMOS[j.tramo] : ''}`;
+    $('#cuerpo').innerHTML = `<div class="card"><div class="precio" id="precio"></div><div class="sub" id="cant"></div>
+        <p>Tu guía <b id="guia"></b> grabó la bajada de tu balsa. El pago va <b>directo a tu guía</b> por Mercado Pago.</p>
+        <ol><li>Paga con el botón (se abre Mercado Pago).</li><li>Vuelve aquí y toca “Ya pagué”.</li><li>Tu guía confirma el pago y te llega el video por correo.</li></ol>
+        <p style="margin-top:14px"><a class="btn" id="pagar" target="_blank" rel="noopener">Pagar con Mercado Pago</a></p>
+        <p class="sub">Si el monto que muestra Mercado Pago es abierto, ingresa el precio indicado arriba. Disponible hasta el ${vence}.</p></div>
+      <div class="card" id="ya"><h2>Ya pagué</h2><form id="f"><label for="n">Tu nombre</label><input id="n" name="nombre" autocomplete="name" required>
+        <label for="c">Tu correo (ahí te llega el video)</label><input id="c" name="correo" type="email" autocomplete="email" required>
+        <label for="o">N° de operación de Mercado Pago (opcional)</label><input id="o" name="operacion" inputmode="numeric">
+        <p><button class="btn" type="submit">Avisar a mi guía</button></p><div class="err" id="e" role="alert"></div></form></div>`;
+    $('#precio').textContent = clp(j.precio); $('#cant').textContent = j.cantidad === 1 ? '1 video de tu bajada' : `${j.cantidad} videos de tu bajada`;
+    $('#guia').textContent = j.guia; $('#pagar').href = j.mp_link;
+    $('#f').onsubmit = async e => {
+      e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); $('#e').textContent = '';
+      const b = e.target.querySelector('button'); b.disabled = true;
+      try {
+        const r2 = await fetch('/api/videos?v=' + encodeURIComponent(tk), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+        const j2 = await r2.json().catch(() => ({}));
+        if (!r2.ok) throw new Error(j2.error || 'No se pudo enviar. Inténtalo de nuevo.');
+        const ok = document.createElement('div'); ok.className = 'ok';
+        ok.textContent = '¡Listo! Le avisamos a tu guía. Cuando confirme el pago en su Mercado Pago, te llega el video a ' + d.correo + '.';
+        $('#ya').replaceChildren(ok);
+      } catch (err) { $('#e').textContent = err.message; b.disabled = false; }
+    };
+  }).catch(() => { $('#detalle').textContent = 'No se pudo cargar. Revisa tu conexión.'; });
+}
+</script>
+</body>
+</html>

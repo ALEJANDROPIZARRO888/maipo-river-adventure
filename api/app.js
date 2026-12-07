@@ -6,6 +6,7 @@ import { notificar } from './_notif.js';
 import { vapid, suscripcionValida, guardarSuscripcion, borrarSuscripcion, enviarPush } from './_push.js';
 import { exportarTablas, estadoRespaldo, configurarDrive, respaldarEnDrive, TABLAS } from './_respaldo.js';
 import { ensureFotos, bajadaDeTurno, detalleAlbum, borrarFoto, enviarAlbum, resumenAlbum } from './_fotos.js';
+import { ensureVideos, misVideos, guardarVideo, guardarMpPerfil, publicarVideo, revisarCompra, ventasVideo } from './_videos.js';
 import { caudalActual, nivel, ESTACIONES, FUENTE_WEB } from './_caudal.js';
 
 // API de la app del personal. Un solo endpoint: GET ?a=<consulta> y POST {accion, ...}. Todo (salvo instalar e iniciar sesión)
@@ -19,7 +20,7 @@ const conTope = (p, ms) => Promise.race([p.catch(() => false), new Promise(r => 
 const DIAS_DATOS_PASAJEROS = 3;
 const etiquetaPuesto = (puesto, bote) => bote || (puesto.startsWith('kayak:') ? 'Kayak ' + puesto.slice(6) : 'Traslado y fotos');
 const fechaCorta = f => fmtFecha(f, 'es').replace(/ de \d{4}$/, '');
-const publica = c => ({ id: c.id, tipo: c.tipo, usuario: c.usuario, nombre: c.nombre, correo: c.correo, telefono: c.telefono, es_maestra: c.es_maestra, verificada: c.verificada, funciones: c.funciones });
+const publica = c => ({ id: c.id, tipo: c.tipo, usuario: c.usuario, nombre: c.nombre, correo: c.correo, telefono: c.telefono, es_maestra: c.es_maestra, verificada: c.verificada, funciones: c.funciones, mp_link: c.mp_link || null });
 const rango = (q) => {
   const desde = String(q.desde || hoyCL()), hasta = String(q.hasta || desde);
   if (!FECHA.test(desde) || !FECHA.test(hasta) || hasta < desde || (Date.parse(hasta) - Date.parse(desde)) / 864e5 > 400) throw new Fallo(400, 'fechas inválidas');
@@ -192,7 +193,8 @@ async function pagos({ q, yo, query }) {
     else f.estimado += r.tarifa || 0;
   }
   const filas = [...por.values()];
-  return { desde, hasta, filas, total: { porPagar: filas.reduce((a, f) => a + f.porPagar, 0), pagado: filas.reduce((a, f) => a + f.pagado, 0), estimado: filas.reduce((a, f) => a + f.estimado, 0) } };
+  const videos = await ventasVideo(q, desde, hasta);
+  return { desde, hasta, filas, videos, total: { porPagar: filas.reduce((a, f) => a + f.porPagar, 0), pagado: filas.reduce((a, f) => a + f.pagado, 0), estimado: filas.reduce((a, f) => a + f.estimado, 0) } };
 }
 
 // ---------------------------------------------------------------- acciones (POST)
@@ -451,6 +453,7 @@ async function perfil({ q, yo, b }) {
   if ('telefono' in sets) await q`update cuentas set telefono = ${sets.telefono} where id = ${yo.id}`;
   if ('correo' in sets) await q`update cuentas set correo = ${sets.correo} where id = ${yo.id}`;
   if ('funciones' in sets) await q`update cuentas set funciones = ${sets.funciones}::text[] where id = ${yo.id}`;
+  if ('mp_link' in b) { try { await guardarMpPerfil(q, yo, b.mp_link); } catch (e) { throw new Fallo(e.estado || 400, e.message); } }
   let token = null;
   if (b.password) {
     if (String(b.password).length < 8) throw new Fallo(400, 'La contraseña debe tener al menos 8 caracteres.');
@@ -660,14 +663,26 @@ async function registro({ q, b, req }) {
   return { ok: true, usuario, correo };
 }
 
-const GET = { album, caudal, instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave, respaldos, exportar };
-const POST = { setup, login, registro, recuperar, restablecer, equipo_aprobar: equipoAprobar, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, caudal_config: caudalConfig, jornada, respaldo_config: respaldoConfig, respaldo_ahora: respaldoAhora, album_borrar: albumBorrar, album_enviar: albumEnviar };
+// ---------------------------------------------------------------- venta de videos del guía
+const conFallo = async fn => { try { return await fn(); } catch (e) { throw e && e.estado ? new Fallo(e.estado, e.message) : e; } };
+const base_ = req => process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`;
+async function videos({ q, yo, req }) { soloTrabajador(yo); return misVideos(q, yo, base_(req)); }
+async function videoGuardar({ q, yo, b, req }) { soloTrabajador(yo); return conFallo(() => guardarVideo(q, yo, b, base_(req))); }
+async function videoPublicar({ q, yo, b, req }) {
+  soloTrabajador(yo);
+  const r = await conFallo(() => publicarVideo(q, yo, b, base_(req)));
+  return { ...r, ...(await misVideos(q, yo, base_(req))) };
+}
+async function videoCompra({ q, yo, b, req }) { soloTrabajador(yo); return conFallo(() => revisarCompra(q, yo, b, base_(req))); }
+
+const GET = { videos, album, caudal, instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave, respaldos, exportar };
+const POST = { setup, login, registro, recuperar, restablecer, equipo_aprobar: equipoAprobar, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, caudal_config: caudalConfig, jornada, respaldo_config: respaldoConfig, respaldo_ahora: respaldoAhora, album_borrar: albumBorrar, album_enviar: albumEnviar, video_guardar: videoGuardar, video_publicar: videoPublicar, video_compra: videoCompra };
 const PUBLICAS = new Set(['instalado', 'setup', 'login', 'registro', 'recuperar', 'restablecer']);
 
 export default async function handler(req, res) {
   if (cors(req, res)) return;
   try {
-    await ensureApp(); await ensureFotos();
+    await ensureApp(); await ensureFotos(); await ensureVideos();
     const q = db();
     const esGet = req.method === 'GET';
     if (!esGet && req.method !== 'POST') return res.status(405).json({ error: 'método no permitido' });

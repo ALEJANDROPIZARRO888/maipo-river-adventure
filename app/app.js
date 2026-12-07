@@ -34,6 +34,7 @@ const S = {
   avisos: -1, online: true, offline: false, error: '', clave: null, instalado: true, cargando: true, ocupado: false, push: 'desconocido', rutaPendiente: '', caudal: null, caudalAt: 0
 };
 const admin = () => !!S.cuenta && S.cuenta.tipo === 'admin';
+const esGuia = () => !!S.cuenta && S.cuenta.tipo === 'trabajador' && (S.cuenta.funciones || []).includes('guia');
 
 async function pedir(method, url, body, opts = {}) {
   let r;
@@ -200,6 +201,7 @@ async function cargarVista() {
       [d.turnos, d.periodo] = await Promise.all([get('turnos', { desde: sumaDias(S.hoy, -14), hasta: sumaDias(S.hoy, 30) }), get('turnos', { desde: a, hasta: b })]);
     } else if (v === 'agenda') d.turnos = await get('turnos', { desde: S.hoy, hasta: sumaDias(S.hoy, 30) });
     else if (v === 'pagos') { const [a, b] = rango(S.periodo); d.periodo = await get('turnos', { desde: a, hasta: b }); }
+    else if (v === 'videos') d.videos = await get('videos');
     else if (v === 'avisos') d.avisos = await get('avisos');
   }
 }
@@ -248,7 +250,7 @@ function cabecera() {
 }
 function menu() {
   const items = admin() ? [['inicio', 'Inicio'], ['armar', 'Armar'], ['reservas', 'Reservas'], ['equipo', 'Equipo'], ['pagos', 'Pagos']]
-    : [['inicio', 'Inicio'], ['agenda', 'Agenda'], ['pagos', 'Pagos'], ['avisos', 'Avisos']];
+    : [['inicio', 'Inicio'], ['agenda', 'Agenda'], ...(esGuia() ? [['videos', 'Videos']] : []), ['pagos', 'Pagos'], ['avisos', 'Avisos']];
   const base = S.vista.startsWith('turno:') ? 'inicio' : S.vista;
   return `<nav aria-label="Secciones">${items.map(([v, t]) => `<button data-a="ir" data-v="${v}" aria-current="${base === v}">${t}${!admin() && v === 'avisos' && S.avisos > 0 ? `<span class="n">${S.avisos}</span>` : ''}</button>`).join('')}</nav>`;
 }
@@ -413,6 +415,52 @@ function tarjetaCaudal() {
   </div>`;
 }
 
+
+// ---- Videos (guía de balsa): venta de los videos de su balsa con su propio link de Mercado Pago
+const VEST = { activo: 'Link activo', sin_publicar: 'Sin publicar', sin_videos: 'Sin videos', vencido: 'Link vencido' };
+const calcPrecio = (precio, n) => {
+  const p = parseInt(String(precio || '').replace(/\D/g, ''), 10);
+  if (!(p > 0)) return '<span class="muted">Escribe el precio de cada video.</span>';
+  return `${clp(p)} por video${n ? ` · si los ${n} compran, son ${clp(p * n)}` : ''}${p < 3000 ? '<div class="warn">Muy bajo: revisa que sea el precio por video, no el total.</div>' : ''}`;
+};
+function tarjetaVideo(v) {
+  const pub = v.estado === 'activo' || v.estado === 'vencido';
+  const pend = v.compras.filter(c => c.estado === 'pendiente');
+  return `<div class="card${pend.length ? ' acento' : ''}" id="v-${v.turno_id}"><div class="head"><b>${esc(fdate(v.fecha))} · ${esc(v.horario)}${v.bote ? ' · ' + esc(v.bote) : ''}</b><span class="tag">${VEST[v.estado]}</span></div>
+    ${pub ? `<div class="small">${plural(v.cantidad, 'video', 'videos')} · ${clp(v.precio)} por video · enviado a ${plural(v.enviado_a || 0, 'pasajero', 'pasajeros')} de tu balsa</div>
+      ${v.estado === 'activo' ? `<div class="small">Vence el ${esc(fechaHoraCorta(v.vence))}</div><div class="row"><a class="tag" href="${esc(v.url)}" target="_blank" rel="noopener">Ver la página de compra ›</a><button class="ghost" data-a="copiar" data-t="${esc(v.url)}">Copiar enlace</button></div>` : ''}
+      <h3 style="margin-top:12px">Compras</h3>
+      ${v.compras.length ? v.compras.map(c => `<div class="pax"><b>${esc(c.nombre)}</b> <span class="tag">${c.estado === 'pendiente' ? 'por confirmar' : c.estado === 'pagada' ? 'pagada · video enviado' : 'rechazada'}</span>
+        <div class="muted small">${esc(c.correo)}${c.operacion ? ' · operación ' + esc(c.operacion) : ''} · ${esc(cuando(c.creada))} · Mercado Pago · a tu cuenta</div>
+        ${c.estado === 'pendiente' ? `<div class="row"><button class="ok" data-a="compraVideo" data-id="${c.id}" data-ok="1" data-n="${esc(c.nombre)}">Ya me llegó: enviar video</button><button class="bad" data-a="compraVideo" data-id="${c.id}" data-ok="0" data-n="${esc(c.nombre)}">No me llegó</button></div>` : ''}</div>`).join('') : '<p class="muted small">Todavía nadie compra.</p>'}
+      ${v.vendidos ? `<div style="margin-top:8px"><b>Recibido: ${clp(v.recibido)}</b> <span class="muted small">(${plural(v.vendidos, 'venta', 'ventas')})</span></div>` : ''}
+      ${!v.drive_url ? '' : `<details><summary class="small">Enlace de Drive</summary><form data-f="video" data-tid="${v.turno_id}"><input name="drive_url" value="${esc(v.drive_url || '')}" inputmode="url"><input type="hidden" name="cantidad" value="${v.cantidad}"><div class="row"><button type="submit" class="ghost">Guardar</button></div></form></details>`}`
+    : `<form data-f="video" data-tid="${v.turno_id}">
+        <ol class="pasos-video">
+          <li><b>Agregar videos.</b> Súbelos a una carpeta de tu Google Drive, compártela como “Cualquier persona con el enlace” y pega el enlace.
+            <label for="vd-${v.turno_id}">Enlace de Drive</label><input id="vd-${v.turno_id}" name="drive_url" inputmode="url" autocapitalize="none" placeholder="https://drive.google.com/…" value="${esc(v.drive_url || '')}">
+            <label for="vn-${v.turno_id}">Cuántos videos son</label><input id="vn-${v.turno_id}" name="cantidad" type="number" min="0" max="50" inputmode="numeric" value="${v.cantidad || ''}">
+            <div class="muted small">${plural(v.cantidad || 0, 'video cargado', 'videos cargados')}</div></li>
+          <li><b>Precio por video.</b><label for="vp-${v.turno_id}">Precio (CLP)</label><input id="vp-${v.turno_id}" name="precio" inputmode="numeric" data-calc="${v.pasajeros}" placeholder="15000" value="${v.precio || ''}">
+            <div class="small" id="vc-${v.turno_id}">${calcPrecio(v.precio, v.pasajeros)}</div></li>
+          <li><b>Generar enlace.</b> Le llega un correo a ${plural(v.pasajeros, 'pasajero', 'pasajeros')} de tu balsa. Vale 15 días.</li>
+        </ol>
+        <div class="row"><button type="submit" class="ghost">Guardar</button><button type="button" class="ok" data-a="publicarVideo" data-tid="${v.turno_id}"${v.mp_link ? '' : ' disabled'}>${v.mp_link ? 'Generar enlace' : 'Falta Mercado Pago'}</button></div>
+      </form>`}
+  </div>`;
+}
+function vVideos() {
+  const d = S.d.videos; if (!d) return cargandoTxt;
+  return `<h1>Videos</h1>${errBox()}
+    <div class="card${d.mp_link ? '' : ' acento'}"><div class="head"><b>Mercado Pago</b><span class="tag">${d.mp_link ? 'Conectada' : 'Falta configurar'}</span></div>
+      ${d.mp_link ? `<div class="small" style="word-break:break-all">${esc(d.mp_link)}</div>` : '<p class="small">Sin tu link de pago no puedes publicar videos. Crea un <b>link de pago</b> en tu app de Mercado Pago (Cobrar → Link de pago) y pégalo aquí. Los clientes te pagan directo a ti; la empresa no recibe nada.</p>'}
+      <details${d.mp_link ? '' : ' open'}><summary class="small">${d.mp_link ? 'Cambiar link' : 'Pegar link'}</summary><form data-f="mpLink"><label for="mp-l">Link de pago de Mercado Pago</label><input id="mp-l" name="mp_link" inputmode="url" autocapitalize="none" placeholder="https://mpago.la/…" value="${esc(d.mp_link || '')}"><div class="row"><button type="submit">Guardar</button></div></form></details>
+      <p class="muted small">Si tu link tiene un monto fijo, debe ser igual al precio por video que pongas.</p></div>
+    <div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><b>${d.mes.vendidos}</b><span class="muted">videos vendidos este mes</span></div><div class="stat"><b>${clp(d.mes.recibido)}</b><span class="muted">recibido este mes</span></div></div>
+    <h2>Mis bajadas con video</h2>
+    ${d.bajadas.length ? d.bajadas.map(tarjetaVideo).join('') : '<p class="muted">Cuando cierres una bajada como guía de balsa, aparecerá acá para subir los videos.</p>'}`;
+}
+
 // ---- Avisos (centro de avisos: cada uno lleva a su pantalla)
 function avisoHtml(a) {
   return `<div class="card tocable ${a.leido ? '' : 'acento'}" data-a="abrirAviso" data-id="${a.id}" data-ruta="${esc(a.ruta || '')}" role="button" tabindex="0">
@@ -572,7 +620,9 @@ function vPagosAdmin() {
     <div class="stats"><div class="stat"><b>${clp(p.total.porPagar)}</b><span class="muted">por pagar</span></div><div class="stat"><b>${clp(p.total.pagado)}</b><span class="muted">pagado</span></div><div class="stat"><b>${clp(p.total.estimado)}</b><span class="muted">estimado</span></div></div>
     ${p.filas.length ? `<div class="card"><table><tr><th>Persona</th><th>G</th><th>K</th><th>C</th><th>Por pagar</th></tr>${p.filas.map(f => `<tr><td>${esc(f.nombre)}</td><td>${f.guia}</td><td>${f.seguridad}</td><td>${f.conductor}</td><td>${clp(f.porPagar)}</td></tr>`).join('')}</table>
       <p class="muted small">G guía · K kayak de seguridad · C conductor/fotógrafo</p></div>
-      ${p.filas.filter(f => f.porPagar > 0).map(f => `<div class="row between"><span><b>${esc(f.nombre)}</b> ${clp(f.porPagar)}</span><button class="ok" data-a="pagar" data-id="${f.id}" data-n="${esc(f.nombre)}" data-m="${f.porPagar}">Marcar pagado</button></div>`).join('')}` : '<p class="muted">Sin bajadas en este período.</p>'}`;
+      ${p.filas.filter(f => f.porPagar > 0).map(f => `<div class="row between"><span><b>${esc(f.nombre)}</b> ${clp(f.porPagar)}</span><button class="ok" data-a="pagar" data-id="${f.id}" data-n="${esc(f.nombre)}" data-m="${f.porPagar}">Marcar pagado</button></div>`).join('')}` : '<p class="muted">Sin bajadas en este período.</p>'}
+    ${p.videos && p.videos.length ? `<h2>Ventas de video</h2><div class="card"><table><tr><th>Guía</th><th>Compras</th><th>Cobró</th></tr>${p.videos.map(v => `<tr><td>${esc(v.nombre)}</td><td>${v.compras}</td><td>${clp(v.total)}</td></tr>`).join('')}</table>
+      <p class="muted small">Total vendido: ${clp(p.videos.reduce((a, v) => a + v.total, 0))}. Informativo: el precio y el cobro son de cada guía, va directo a su Mercado Pago y no entra en la nómina.</p></div>` : ''}`;
 }
 function vPagosTrab() {
   const p = S.d.periodo; if (!p) return cargandoTxt;
@@ -833,7 +883,7 @@ function render() {
   else if (v === 'avisos') cuerpo = vAvisos();
   else if (v.startsWith('turno:')) cuerpo = vTurno();
   else if (admin()) cuerpo = ({ inicio: vInicioAdmin, armar: vArmar, reservas: vReservas, equipo: vEquipo, pagos: vPagosAdmin, respaldos: vRespaldos })[v]();
-  else cuerpo = ({ inicio: vInicioTrab, agenda: vAgenda, pagos: vPagosTrab })[v]();
+  else cuerpo = ({ inicio: vInicioTrab, agenda: vAgenda, pagos: vPagosTrab, videos: vVideos })[v]();
   const y = window.scrollY, escritos = S.vistaPintada === v ? valoresEscritos() : {}; // solo si sigue en la misma pantalla
   raiz.innerHTML = cabecera() + `<main id="vista">${cuerpo}</main>` + menu();
   restaurarValores(escritos); S.vistaPintada = v;
@@ -856,6 +906,7 @@ function irRuta(r) {
   if (SOLO_ADMIN.has(k) && !admin()) return ir('inicio');
   if (SOLO_TRAB.has(k) && admin()) return ir('inicio');
   if (k === 'respaldos') return admin() ? ir('respaldos') : ir('inicio');
+  if (k === 'videos') return admin() ? ir('inicio') : ir('videos');
   if (['inicio', 'reservas', 'equipo', 'pagos', 'agenda', 'avisos'].includes(k)) return ir(k);
   ir('inicio');
 }
@@ -877,6 +928,20 @@ const A = {
   registrarme: () => { S.registro = 'form'; S.error = ''; render(); window.scrollTo(0, 0); },
   volverLogin: () => { S.recuperar = ''; S.registro = ''; S.error = ''; history.replaceState(null, '', location.pathname); render(); },
   leidoTodos: () => ejecutar(() => post('leido', { todos: true })),
+  publicarVideo: async el => {
+    const f = el.closest('form'), d = Object.fromEntries(new FormData(f)), tid = +el.dataset.tid;
+    S.d.videos = await post('video_guardar', { turno_id: tid, drive_url: d.drive_url, cantidad: d.cantidad || 0, precio: d.precio });
+    const v = S.d.videos.bajadas.find(x => x.turno_id === tid);
+    if (v.bloqueo) { S.error = v.bloqueo + '.'; render(); return; }
+    if (!(await dialogo({ titulo: `¿Generar el enlace y avisar a ${plural(v.pasajeros, 'pasajero', 'pasajeros')}?`, texto: `${plural(v.cantidad, 'video', 'videos')} a ${clp(v.precio)} cada uno. Después no se puede cambiar el precio.`, si: 'Generar enlace', no: 'Volver' }))) { render(); return; }
+    const r = await post('video_publicar', { turno_id: tid }); S.d.videos = r;
+    aviso('Enlace generado', `${plural(r.enviados, 'correo enviado', 'correos enviados')} a tu balsa. Vale 15 días.`); render();
+  },
+  compraVideo: async el => {
+    const okp = el.dataset.ok === '1';
+    if (!(await dialogo({ titulo: okp ? `¿Te llegó el pago de ${el.dataset.n}?` : `¿Rechazar el pago de ${el.dataset.n}?`, texto: okp ? 'Revísalo en tu Mercado Pago. Al confirmar le enviamos el enlace de los videos por correo.' : 'Se marca como no pagado y no se le envía el video.', si: okp ? 'Sí, enviar video' : 'Rechazar', no: 'Volver' }))) return;
+    S.d.videos = await post('video_compra', { compra_id: +el.dataset.id, pagada: okp }); aviso(okp ? 'Video enviado' : 'Pago rechazado'); render();
+  },
   fnPend: async el => {
     const c = S.equipo.find(x => x.id === +el.dataset.id), f = el.dataset.f;
     const nuevas = c.funciones.includes(f) ? c.funciones.filter(x => x !== f) : [...c.funciones, f];
@@ -1019,6 +1084,8 @@ document.addEventListener('submit', e => {
         if (d.url) { await post('respaldo_ahora', { prueba: true }); S.d.respaldos = await post('respaldo_ahora'); aviso('Drive conectado', 'Ya se guardó el primer respaldo.'); }
         render(); return;
       }
+      if (k === 'video') { S.d.videos = await post('video_guardar', { turno_id: +f.dataset.tid, drive_url: d.drive_url, cantidad: d.cantidad || 0, ...('precio' in d ? { precio: d.precio } : {}) }); aviso('Guardado'); render(); return; }
+      if (k === 'mpLink') { const r = await post('perfil', { mp_link: d.mp_link }); S.cuenta = r.cuenta; S.d.videos = await get('videos'); aviso('Link de Mercado Pago guardado'); render(); return; }
       if (k === 'registro') {
         if (d.password !== d.password2) { S.error = 'Las dos contraseñas no son iguales.'; render(); return; }
         const r = await pedir('POST', '/api/app', { accion: 'registro', nombre: d.nombre, telefono: d.telefono, correo: d.correo, usuario: d.usuario, password: d.password, funciones: fn }, { publico: true });
@@ -1058,11 +1125,13 @@ document.addEventListener('submit', e => {
         aviso(conductor ? 'Traslado cerrado' : 'Bajada cerrada', 'Sumado a tu pago.');
         if (conductor) S.pedirFotos = true;
         await refrescar(true);
+        if (S.d.turno && S.d.turno.turno.funcion === 'guia' && await dialogo({ titulo: '¿Subes videos de venta?', texto: 'Los pasajeros de tu balsa los compran con tu link de Mercado Pago. El pago es tuyo.', si: 'Sí', no: 'Esta vez no' })) { ir('videos'); return; }
         if (conductor) { const el = $('#album'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }
       }
     } catch (err) { S.error = errorTxt(err); render(); }
   });
 });
+document.addEventListener('input', e => { const x = e.target; if (x.dataset && 'calc' in x.dataset) { const o = document.getElementById('vc-' + x.id.slice(3)); if (o) o.innerHTML = calcPrecio(x.value, +x.dataset.calc); } });
 document.addEventListener('change', e => { if (e.target.id === 'fotos-in' && e.target.files.length) subirFotos(e.target.dataset.tid, e.target.files); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pulso(); limpiarBandeja(); } });
 document.addEventListener('focusout', () => { if (pendiente) { pendiente = false; setTimeout(() => { if (!editando()) refrescar(true); }, 50); } });

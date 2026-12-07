@@ -558,18 +558,55 @@ function vArmar() {
 }
 
 // ---- Reservas (admin)
+const PLANES = [
+  ['Sección Extrema (San Alfonso – Melocotón, incluye salto al agua) $35.000 CLP p/p', 'Extrema · San Alfonso–Melocotón · $35.000 p/p', 35000],
+  ['Sección Power (Melocotón – San José) $30.000 CLP p/p', 'Power · Melocotón–San José · $30.000 p/p', 30000],
+  ['Full Sección (San Alfonso – San José) $50.000 CLP p/p', 'Full · San Alfonso–San José · $50.000 p/p', 50000]];
+const linkFicha = r => location.origin + '/fichapasajero?r=' + r.token + (r.grupo ? '&grupo=' + encodeURIComponent(r.grupo) : '');
+const textoWsp = r => `Hola! Para la bajada del ${fdate(r.fecha)} a las ${r.horario}, cada persona${r.grupo ? ' de ' + r.grupo : ''} debe llenar su ficha de seguridad antes de subir a la balsa (2 minutos): ${linkFicha(r)}`;
+function formGrupo() {
+  const p = S.nuevaRsv || {};
+  return `<form class="card acento" data-f="reservaManual"><h3>Reserva de grupo</h3>
+    <div class="grid2"><div><label for="rm-n">Nombre del responsable</label><input id="rm-n" name="nombre" required value="${esc(p.nombre || '')}"></div>
+      <div><label for="rm-g">Grupo o empresa (opcional)</label><input id="rm-g" name="grupo" maxlength="80" placeholder="Ej.: Panadería Carlitos" value="${esc(p.grupo || '')}"></div>
+      <div><label for="rm-t">Teléfono</label><input id="rm-t" name="telefono" inputmode="tel" placeholder="+56 9…" value="${esc(p.telefono || '')}"></div>
+      <div><label for="rm-c">Correo (para enviar el QR)</label><input id="rm-c" name="correo" type="email" value="${esc(p.correo || '')}"></div>
+      <div><label for="rm-f">Fecha</label><input id="rm-f" name="fecha" type="date" required min="${S.hoy}" value="${esc(p.fecha || S.hoy)}"></div>
+      <div><label for="rm-h">Horario</label><select id="rm-h" name="horario">${['11:00', '14:00', '17:00'].map(h => `<option${p.horario === h ? ' selected' : ''}>${h}</option>`).join('')}</select></div>
+      <div><label for="rm-p">Personas</label><input id="rm-p" name="personas" type="number" min="1" max="60" required inputmode="numeric" data-rsv="1" value="${esc(p.personas || '')}"></div>
+      <div><label for="rm-pl">Plan</label><select id="rm-pl" name="plan" data-rsv="1">${PLANES.map(([v, t]) => `<option value="${esc(v)}"${p.plan === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div></div>
+    <label for="rm-m">Monto total (opcional)</label><input id="rm-m" name="monto" inputmode="numeric" placeholder="Se calcula solo" value="${esc(p.monto || '')}"><div class="muted small" id="rm-calc"></div>
+    <label for="rm-x">Comentarios</label><input id="rm-x" name="comentarios" maxlength="300" value="${esc(p.comentarios || '')}">
+    <div class="row"><button type="submit">Crear reserva</button><button type="button" class="ghost" data-a="grupoCerrar">Cancelar</button></div>
+    <div class="muted small">Queda confirmada, ocupa los cupos de la planilla y le llega al responsable el correo con el link de las fichas.</div></form>`;
+}
+function calcGrupo() {
+  const o = document.getElementById('rm-calc'); if (!o) return;
+  const n = +document.getElementById('rm-p').value || 0, pl = PLANES.find(x => x[0] === document.getElementById('rm-pl').value);
+  o.textContent = n && pl ? `${plural(n, 'persona', 'personas')} × ${clp(pl[2])} = ${clp(n * pl[2])}` : '';
+}
 function vReservas() {
   const l = S.d.reservas; if (!l) return cargandoTxt;
   const filas = l.filter(r => r.estado !== 'cancelada' && r.estado !== 'completada' && r.fecha.slice(0, 10) >= S.hoy);
-  return `<h1>Reservas</h1><p class="muted small">Próximas y activas. Llegan solas desde la web y te avisamos.</p>${errBox()}
-    ${filas.length ? filas.map(r => { const nueva = Date.now() - new Date(r.creada) < 15 * 60e3;
-      return `<div class="card${nueva ? ' acento' : ''}"><div class="head"><b>${esc(r.nombre)}</b><span class="tag st-${esc(r.estado)}">${nueva ? 'NUEVA · ' : ''}${esc(r.estado)}${r.origen === 'manual' ? ' · manual' : ''}</span></div>
+  const fichasTot = filas.reduce((a, r) => a + Math.min(r.fichas, r.personas), 0), persTot = filas.reduce((a, r) => a + r.personas, 0);
+  return `<h1>Reservas</h1><p class="muted small">Próximas y activas. Las de la web llegan solas; las de teléfono o WhatsApp las cargas aquí.</p>${errBox()}
+    ${S.grupoForm ? formGrupo() : '<div class="row"><button data-a="grupoAbrir">+ Reserva de grupo</button></div>'}
+    ${filas.length ? `<div class="muted small" style="margin:10px 0">${fichasTot} de ${persTot} fichas llenas en las próximas reservas</div>` : ''}
+    ${filas.length ? filas.map(r => { const nueva = Date.now() - new Date(r.creada) < 15 * 60e3, pct = Math.min(100, Math.round(r.fichas / r.personas * 100)), faltan = Math.max(0, r.personas - r.fichas);
+      const correoOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.correo || '');
+      return `<div class="card${nueva || S.rsvNueva === r.id ? ' acento' : ''}"><div class="head"><b>${esc(r.grupo || r.nombre)}</b><span class="tag st-${esc(r.estado)}">${nueva ? 'NUEVA · ' : ''}${esc(r.estado)}${r.origen === 'manual' ? ' · manual' : ''}</span></div>
+      ${r.grupo ? `<div class="small">Responsable: ${esc(r.nombre)}</div>` : ''}
       <div><b>${esc(fdate(r.fecha))}</b> · ${esc(r.horario)} · ${esc(r.tramo)}</div>
-      <div class="muted small">${plural(r.personas, 'persona', 'personas')} · ${clp(r.monto)} estimado · <a href="tel:${esc(r.telefono)}">${esc(r.telefono)}</a></div>
-      <div><b>${r.fichas} de ${r.personas}</b> fichas llenas</div>${r.comentarios ? `<div class="muted small">“${esc(r.comentarios)}”</div>` : ''}
+      <div class="muted small">${plural(r.personas, 'persona', 'personas')} · ${clp(r.monto)} estimado · <a href="tel:${esc(r.telefono)}">${esc(r.telefono)}</a>${correoOk ? ' · ' + esc(r.correo) : ''}</div>
+      <div style="margin-top:8px"><b>${r.fichas} de ${r.personas}</b> fichas llenas${faltan ? ` · faltan ${faltan}` : ' · ✓ completas'}</div>
+      <div class="bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Fichas llenas"><i style="width:${pct}%"></i></div>
+      ${r.comentarios ? `<div class="muted small">“${esc(r.comentarios)}”</div>` : ''}
+      ${r.qr_enviado_en ? `<div class="muted small">QR enviado ${esc(cuando(r.qr_enviado_en))}</div>` : ''}
+      <div class="row">${correoOk ? `<button data-a="enviarQr" data-id="${r.id}"${faltan ? '' : ' class="ghost"'}>${r.qr_enviado_en ? 'Reenviar QR' : 'Enviar QR'}</button>` : ''}
+        <a class="tag" href="https://wa.me/${esc(String(r.telefono || '').replace(/\D/g, ''))}?text=${encodeURIComponent(textoWsp(r))}" target="_blank" rel="noopener">WhatsApp ›</a>
+        <button class="ghost" data-a="copiar" data-t="${esc(linkFicha(r))}">Copiar link</button></div>
       <div class="row">${r.estado !== 'confirmada' ? `<button data-a="rsv" data-id="${r.id}" data-e="confirmada">Confirmar</button>` : ''}
-        <button class="ghost" data-a="rsv" data-id="${r.id}" data-e="cancelada" data-n="${esc(r.nombre)}">Cancelar</button>
-        <button class="ghost" data-a="copiar" data-t="${esc(location.origin + '/fichapasajero?r=' + r.token)}">Copiar link de ficha</button></div></div>`; }).join('') : '<p class="muted">No hay reservas próximas.</p>'}`;
+        <button class="ghost" data-a="rsv" data-id="${r.id}" data-e="cancelada" data-n="${esc(r.nombre)}">Cancelar</button></div></div>`; }).join('') : '<p class="muted">No hay reservas próximas.</p>'}`;
 }
 
 // ---- Equipo (admin)
@@ -1026,6 +1063,13 @@ const A = {
     if (rechazar) { motivo = await dialogo({ titulo: '¿No puedes esta bajada?', texto: 'Le avisamos al administrador para que busque un reemplazo.', campo: 'Motivo (opcional)', si: 'Enviar', no: 'Volver' }); if (motivo === null) return; }
     await ejecutar(() => post('responder', { turno_id: +el.dataset.id, respuesta: el.dataset.r, motivo }), rechazar ? 'Le avisamos al administrador' : 'Bajada aceptada');
   },
+  grupoAbrir: () => { S.grupoForm = true; S.nuevaRsv = null; render(); calcGrupo(); const n = $('#rm-n'); if (n) n.focus(); },
+  grupoCerrar: () => { S.grupoForm = false; S.nuevaRsv = null; render(); },
+  enviarQr: async el => {
+    const r = S.d.reservas.find(x => x.id === +el.dataset.id);
+    if (!(await dialogo({ titulo: `¿Enviar el QR a ${r.correo}?`, texto: `Le llega a ${r.nombre} el QR y el link de las fichas para compartir con su grupo.`, si: 'Enviar', no: 'Volver' }))) return;
+    await post('reserva_qr', { id: r.id }); aviso('QR enviado', r.correo); S.d.reservas = (await leer('/api/reservas')).reservas; render();
+  },
   rsv: async el => {
     if (el.dataset.e === 'cancelada' && !(await dialogo({ titulo: `¿Cancelar la reserva de ${el.dataset.n}?`, texto: 'Se liberan sus cupos en la planilla.', si: 'Cancelar reserva', no: 'Volver' }))) return;
     await ejecutar(() => pedir('PATCH', '/api/reservas', { id: +el.dataset.id, estado: el.dataset.e }));
@@ -1084,6 +1128,13 @@ document.addEventListener('submit', e => {
         if (d.url) { await post('respaldo_ahora', { prueba: true }); S.d.respaldos = await post('respaldo_ahora'); aviso('Drive conectado', 'Ya se guardó el primer respaldo.'); }
         render(); return;
       }
+      if (k === 'reservaManual') {
+        S.nuevaRsv = d;
+        const r = await pedir('POST', '/api/reservas', { nombre: d.nombre, grupo: d.grupo, telefono: d.telefono, correo: d.correo, fecha: d.fecha, horario: d.horario, personas: +d.personas, plan: d.plan, monto: d.monto, comentarios: d.comentarios });
+        S.grupoForm = false; S.nuevaRsv = null; S.rsvNueva = r.id;
+        aviso('Reserva creada', r.correo ? 'Le enviamos el link de las fichas al responsable.' : 'Sin correo: comparte el link por WhatsApp.');
+        await refrescar(true); return;
+      }
       if (k === 'video') { S.d.videos = await post('video_guardar', { turno_id: +f.dataset.tid, drive_url: d.drive_url, cantidad: d.cantidad || 0, ...('precio' in d ? { precio: d.precio } : {}) }); aviso('Guardado'); render(); return; }
       if (k === 'mpLink') { const r = await post('perfil', { mp_link: d.mp_link }); S.cuenta = r.cuenta; S.d.videos = await get('videos'); aviso('Link de Mercado Pago guardado'); render(); return; }
       if (k === 'registro') {
@@ -1131,8 +1182,8 @@ document.addEventListener('submit', e => {
     } catch (err) { S.error = errorTxt(err); render(); }
   });
 });
-document.addEventListener('input', e => { const x = e.target; if (x.dataset && 'calc' in x.dataset) { const o = document.getElementById('vc-' + x.id.slice(3)); if (o) o.innerHTML = calcPrecio(x.value, +x.dataset.calc); } });
-document.addEventListener('change', e => { if (e.target.id === 'fotos-in' && e.target.files.length) subirFotos(e.target.dataset.tid, e.target.files); });
+document.addEventListener('input', e => { const x = e.target; if (x.dataset && x.dataset.rsv) calcGrupo(); if (x.dataset && 'calc' in x.dataset) { const o = document.getElementById('vc-' + x.id.slice(3)); if (o) o.innerHTML = calcPrecio(x.value, +x.dataset.calc); } });
+document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.rsv) calcGrupo(); if (e.target.id === 'fotos-in' && e.target.files.length) subirFotos(e.target.dataset.tid, e.target.files); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pulso(); limpiarBandeja(); } });
 document.addEventListener('focusout', () => { if (pendiente) { pendiente = false; setTimeout(() => { if (!editando()) refrescar(true); }, 50); } });
 window.addEventListener('online', pulso);

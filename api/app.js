@@ -675,8 +675,37 @@ async function videoPublicar({ q, yo, b, req }) {
 }
 async function videoCompra({ q, yo, b, req }) { soloTrabajador(yo); return conFallo(() => revisarCompra(q, yo, b, base_(req))); }
 
+// ---------------------------------------------------------------- reservas: enviar QR de la ficha por correo
+let _qr;
+async function qrPng(texto) { _qr ||= (await import('qrcode')).default; return _qr.toBuffer(texto, { type: 'png', width: 480, margin: 2, errorCorrectionLevel: 'M', color: { dark: '#1d2d3d', light: '#ffffff' } }); }
+export const urlFicha = (base, r) => `${base}/fichapasajero?r=${r.token}${r.grupo ? '&grupo=' + encodeURIComponent(r.grupo) : ''}`;
+async function reservaQr({ q, yo, b, req }) {
+  soloAdmin(yo);
+  const [r] = await q`select id, token, nombre, correo, fecha::text as fecha, horario, personas, grupo, estado,
+    (select count(*)::int from fichas f where f.reserva_id = reservas.id) as fichas from reservas where id = ${parseInt(b.id, 10) || 0}`;
+  if (!r) throw new Fallo(404, 'La reserva no existe.');
+  if (r.estado === 'cancelada') throw new Fallo(409, 'La reserva está cancelada.');
+  if (!MAIL.test(r.correo || '')) throw new Fallo(409, 'Esta reserva no tiene un correo válido. Usa “Copiar link” o WhatsApp.');
+  const url = urlFicha(process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`, r);
+  const faltan = Math.max(0, r.personas - r.fichas);
+  const ok = await conTope(sendMail({ to: r.correo, replyTo: process.env.ADMIN_EMAIL || 'maiporiveradventure@gmail.com',
+    subject: `Fichas de seguridad${r.grupo ? ' — ' + r.grupo : ''} · Maipo River Adventure`,
+    attachments: [{ filename: 'qr-ficha-maipo-river.png', content: await qrPng(url), cid: 'qrficha' }],
+    html: emailShell(`<h2 style="margin:8px 0">Hola ${esc(r.nombre.split(' ')[0])}: fichas de tu grupo${r.grupo ? ' ' + esc(r.grupo) : ''}</h2>
+      <p><b>${esc(fmtFecha(r.fecha, 'es'))}</b> · ${esc(r.horario)} hrs · ${r.personas} ${r.personas === 1 ? 'persona' : 'personas'}</p>
+      <p>Cada persona del grupo debe completar su ficha de seguridad antes de subir a la balsa${r.fichas ? ` (van ${r.fichas} de ${r.personas}${faltan ? `, faltan ${faltan}` : ''})` : ''}. Comparte este QR o el link con tu grupo:</p>
+      <p style="text-align:center;margin:16px 0"><img src="cid:qrficha" width="240" height="240" alt="QR de la ficha"></p>
+      <p style="margin:16px 0"><a href="${url}" style="background:#5980a6;color:#fff;text-decoration:none;padding:12px 18px;display:inline-block;font-weight:700">Completar ficha</a></p>
+      <p style="font-size:13px;color:#5b6167;word-break:break-all">${esc(url)}</p>
+      <hr style="border:0;border-top:1px solid #c9ccd0;margin:18px 0">
+      <p style="font-size:14px">English: everyone in your group must fill in the safety form before boarding. Share this QR or link.</p>`) }), 10000);
+  if (!ok) throw new Fallo(502, 'No se pudo enviar el correo. Inténtalo de nuevo.');
+  await q`update reservas set qr_enviado_en = now() where id = ${r.id}`;
+  return { ok: true, correo: r.correo };
+}
+
 const GET = { videos, album, caudal, instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave, respaldos, exportar };
-const POST = { setup, login, registro, recuperar, restablecer, equipo_aprobar: equipoAprobar, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, caudal_config: caudalConfig, jornada, respaldo_config: respaldoConfig, respaldo_ahora: respaldoAhora, album_borrar: albumBorrar, album_enviar: albumEnviar, video_guardar: videoGuardar, video_publicar: videoPublicar, video_compra: videoCompra };
+const POST = { setup, login, registro, recuperar, restablecer, equipo_aprobar: equipoAprobar, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, caudal_config: caudalConfig, jornada, respaldo_config: respaldoConfig, respaldo_ahora: respaldoAhora, album_borrar: albumBorrar, album_enviar: albumEnviar, video_guardar: videoGuardar, video_publicar: videoPublicar, video_compra: videoCompra, reserva_qr: reservaQr };
 const PUBLICAS = new Set(['instalado', 'setup', 'login', 'registro', 'recuperar', 'restablecer']);
 
 export default async function handler(req, res) {

@@ -85,7 +85,7 @@ export default async function handler(req, res) {
     // Reserva opcional: la ficha puede llegar con ?r=TOKEN (link del correo) o libre (QR de la base)
     let r = null;
     if (b.r) {
-      [r] = await q`select id, nombre, fecha::text as fecha, horario, personas, tramo from reservas where token = ${String(b.r)}`;
+      [r] = await q`select id, nombre, fecha::text as fecha, horario, personas, tramo, grupo from reservas where token = ${String(b.r)}`;
       if (!r) return res.status(404).json({ error: 'reserva no encontrada' });
     }
 
@@ -98,7 +98,7 @@ export default async function handler(req, res) {
     const nacionalidad = clip(b.nacionalidad, 60);
     const idioma = clip(b.idioma, 40) || lang;
     const emergencia = clip(b.emergencia, 200);
-    const grupo = clip(b.grupo, 80).replace(/\s+/g, ' ') || null, acompanantes = clip(b.acompanantes, 300) || null;
+    const grupo = clip(b.grupo, 80).replace(/\s+/g, ' ') || (r && r.grupo) || null, acompanantes = clip(b.acompanantes, 300) || null;
     const medico = clip(b.medico, 1000) || (es ? 'ninguna' : 'none');
     const firma = clip(b.firma, 120);
     const salida = clip(b.salida, 80);

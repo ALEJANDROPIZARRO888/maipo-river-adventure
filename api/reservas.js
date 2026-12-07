@@ -13,7 +13,7 @@ export default async function handler(req, res) {
       if (!(await esAdmin(req))) return res.status(401).json({ error: 'no autorizado' });
       const rows = await q`
         select r.id, r.creada, r.token, r.nombre, r.telefono, r.correo, r.fecha::text as fecha,
-               r.horario, r.personas, r.plan, r.tramo, r.monto, r.comentarios, r.estado, r.origen,
+               r.horario, r.personas, r.plan, r.tramo, r.monto, r.comentarios, r.estado, r.origen, r.grupo, r.qr_enviado_en,
                (select count(*)::int from fichas f where f.reserva_id = r.id) as fichas
         from reservas r order by r.fecha asc, r.horario asc, r.id asc`;
       return res.status(200).json({ reservas: rows });
@@ -73,19 +73,21 @@ export default async function handler(req, res) {
       if (nombre.length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !hora || !(personas >= 1 && personas <= 60)) {
         return res.status(400).json({ error: 'datos inválidos' });
       }
-      const monto = parseInt(b.monto, 10) || 0;
+      const info = planInfo(plan, personas);
+      const monto = parseInt(String(b.monto ?? '').replace(/\D/g, ''), 10) || info.monto || 0;
+      const grupo = String(b.grupo || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null;
       const token = randomBytes(9).toString('base64url');
       // syncCupos ANTES del insert: cupo_sync debe reflejar si la planilla realmente quedó al día, nunca "true" a ciegas.
       // Si queda en false (SHEET_SYNC_KEY sin configurar, o el script la rechazó), una futura cancelación no restará
       // un cupo que nunca llegó a sumarse, y el admin recibe un aviso para corregir la planilla a mano.
       const planilla = await syncCupos(fecha, hora, personas);
       const [r] = await q`
-        insert into reservas (token, nombre, telefono, correo, fecha, horario, personas, plan, tramo, monto, comentarios, estado, origen, cupo_sync)
-        values (${token}, ${nombre}, ${telefono || '-'}, ${correo || '-'}, ${fecha}, ${hora}, ${personas}, ${plan}, ${String(b.tramo || '').trim() || '-'}, ${monto}, ${String(b.comentarios || '').slice(0, 1000) || null}, 'confirmada', 'manual', ${planilla})
+        insert into reservas (token, nombre, telefono, correo, fecha, horario, personas, plan, tramo, monto, comentarios, estado, origen, cupo_sync, grupo)
+        values (${token}, ${nombre}, ${telefono || '-'}, ${correo || '-'}, ${fecha}, ${hora}, ${personas}, ${plan}, ${String(b.tramo || '').trim() || (info.tramo !== 'Por definir' ? info.tramo : '-')}, ${monto}, ${String(b.comentarios || '').slice(0, 1000) || null}, 'confirmada', 'manual', ${planilla}, ${grupo})
         returning id`;
       if (!planilla) import('./_notif.js').then(m => m.cupoSinSincronizar({ nombre, personas, fecha, horario: hora, origen: 'reserva manual' })).catch(() => {});
       const base = process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`;
-      const fichaUrl = `${base}/fichapasajero?r=${token}`;
+      const fichaUrl = `${base}/fichapasajero?r=${token}${grupo ? '&grupo=' + encodeURIComponent(grupo) : ''}`;
 
       // Correos: al cliente (si dejaron correo) y copia al administrador
       const btn = (href, txt) => `<p style="margin:16px 0"><a href="${href}" style="background:#5980a6;color:#fff;text-decoration:none;padding:12px 18px;display:inline-block;font-weight:700">${txt}</a></p>`;

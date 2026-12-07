@@ -65,6 +65,8 @@ export function ensureSchema() {
     await q`alter table fichas add column if not exists idioma_ficha text`;
     // Grupo o empresa con que viene (ej. "Panadería Carlitos") y acompañantes: el reparto intenta dejarlos en la misma balsa.
     await q`alter table fichas add column if not exists grupo text`;
+    await q`alter table reservas add column if not exists grupo text`;
+    await q`alter table reservas add column if not exists qr_enviado_en timestamptz`;
     await q`alter table fichas add column if not exists acompanantes text`;
   })());
 }
@@ -121,12 +123,12 @@ function transport() {
   }));
 }
 
-export async function sendMail({ to, subject, html, replyTo }) {
+export async function sendMail({ to, subject, html, replyTo, attachments }) {
   if (!to) return false;
   const tx = transport();
   if (tx) {
     try {
-      await tx.sendMail({ from: `"Maipo River Adventure" <${GMAIL_USER()}>`, to, subject, html, replyTo });
+      await tx.sendMail({ from: `"Maipo River Adventure" <${GMAIL_USER()}>`, to, subject, html, replyTo, attachments });
       return true;
     } catch (e) { console.error('smtp error', e && e.message); return false; }
   }

@@ -90,3 +90,15 @@ details > summary { cursor:pointer; min-height:44px; display:flex; align-items:c
 /* Respaldos */
 .cifra-r { font:700 28px/1.1 'Barlow Condensed'; color:var(--deep); margin-top:4px; text-transform:capitalize; }
 .pasos-drive { padding-left:18px; } .pasos-drive li { margin:8px 0; }
+/* Caudal del río */
+.caudal .estaciones { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:8px 0 4px; }
+.caudal .cifra { font:700 40px/1 'Barlow Condensed'; color:var(--deep); } .caudal .cifra small { font:500 14px Barlow; color:var(--muted); }
+.caudal .sube { color:var(--warn); font-weight:600; }
+.caudal .curva { display:block; width:100%; height:48px; color:var(--accent); margin-top:6px; }
+.caudal .susp { background:#fbeaea; border:1px solid var(--bad); color:var(--bad); padding:10px 12px; margin:8px 0; font-size:16px; }
+.caudal.suspendida { border-color:var(--bad); }
+.caudal details { margin-top:10px; } .caudal form { margin-top:8px; }
+.grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.nivel-bajo { border-color:var(--accent); } .nivel-normal { color:var(--ok); border-color:var(--ok); }
+.nivel-alto { color:var(--warn); border-color:var(--warn); } .nivel-critico { color:#fff; background:var(--bad); border-color:var(--bad); }
+@media (max-width:380px) { .grid3 { grid-template-columns:1fr; } .caudal .cifra { font-size:34px; } }

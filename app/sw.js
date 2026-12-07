@@ -2,7 +2,7 @@
 //  1. Deja abrir la app sin señal (solo la cáscara: HTML, estilos, código, íconos). Nunca guarda respuestas de /api:
 //     los datos van siempre a la red, y la app conserva por su cuenta lo último que se vio.
 //  2. Recibe los avisos push con la app cerrada y, al tocarlos, lleva a la pantalla que corresponde.
-const CACHE = 'mra-app-v2';
+const CACHE = 'mra-app-v3';
 const CASCARA = ['/app/', '/app/app.css', '/app/app.js', '/app/manifest.webmanifest', '/app/icon-192.png', '/app/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

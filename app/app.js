@@ -547,8 +547,21 @@ function vEquipo() {
         ${S.cuenta.es_maestra ? `<label for="nm-tipo">Tipo de cuenta</label><select id="nm-tipo" name="tipo"><option value="trabajador">Trabajador</option><option value="admin">Administración (socio)</option></select>` : ''}
         <label>Funciones que puede cumplir</label><div class="chips">${chipsFn}</div>
         <div class="row"><button type="submit">Crear acceso</button></div></form></details>
-    <h2>Trabajadores</h2>${l.filter(c => c.tipo === 'trabajador').map(card).join('') || '<p class="muted">Aún no hay trabajadores. Agrega el primero arriba.</p>'}
+    ${pendientesHtml(l.filter(c => c.pendiente))}
+    <h2>Trabajadores</h2>${l.filter(c => c.tipo === 'trabajador' && !c.pendiente).map(card).join('') || '<p class="muted">Aún no hay trabajadores. Agrega el primero arriba.</p>'}
     <h2>Administración</h2>${l.filter(c => c.tipo === 'admin').map(card).join('')}`;
+}
+
+// Solicitudes de autoregistro: elegir funciones y aprobar, o rechazar.
+function pendientesHtml(ps) {
+  if (!ps.length) return '';
+  return `<h2>Por aprobar (${ps.length})</h2>${ps.map(c => `<div class="card acento"><div class="head"><b>${esc(c.nombre)}</b><span class="tag">se registró ${esc(c.registrada ? cuando(c.registrada) : '')}</span></div>
+    <div class="muted small">@${esc(c.usuario)} · ${esc(c.correo || '')} · <a href="tel:${esc(c.telefono || '')}">${esc(c.telefono || '')}</a></div>
+    <div class="small" style="margin-top:8px">¿Qué funciones puede cumplir?</div>
+    <div class="chips">${Object.keys(FN).map(f => `<button class="chip" aria-pressed="${c.funciones.includes(f)}" data-a="fnPend" data-id="${c.id}" data-f="${f}">${esc(FN_C[f])}</button>`).join('')}</div>
+    <div class="row"><button class="ok" data-a="aprobar" data-id="${c.id}" data-n="${esc(c.nombre)}"${c.funciones.length ? '' : ' disabled'}>Aprobar</button>
+      <button class="bad" data-a="rechazar" data-id="${c.id}" data-n="${esc(c.nombre)}">Rechazar</button></div>
+    ${c.funciones.length ? '' : '<div class="muted small">Elige al menos una función para aprobar.</div>'}</div>`).join('')}`;
 }
 
 // ---- Pagos
@@ -747,7 +760,26 @@ function vLogin() {
   return `<div class="center"><img class="logo" src="/app/icon-192.png" alt="Maipo River Adventure"><h1 style="text-align:center">Equipo</h1><p class="muted" style="text-align:center">Ingresa con el usuario y la contraseña que te entregó el administrador.</p>
     ${errBox()}<form data-f="login"><label for="l-u">Usuario</label><input id="l-u" name="usuario" autocomplete="username" autocapitalize="none" required><label for="l-p">Contraseña</label><input id="l-p" name="password" type="password" autocomplete="current-password" required>
     <div class="row"><button type="submit" style="width:100%">Entrar</button></div></form>
-    <div class="row" style="justify-content:center"><button class="ghost" data-a="olvide">¿Olvidaste tu contraseña?</button></div></div>`;
+    <div class="row" style="justify-content:center"><button class="ghost" data-a="olvide">¿Olvidaste tu contraseña?</button></div>
+    <div class="info small" style="margin-top:18px;text-align:center">¿Trabajas con nosotros y aún no tienes cuenta?<div class="row" style="justify-content:center"><button class="ghost" data-a="registrarme">Crear mi cuenta</button></div></div></div>`;
+}
+function vRegistro() {
+  if (S.registro === 'listo') return `<div class="center"><img class="logo" src="/app/icon-192.png" alt="Maipo River Adventure"><h1 style="text-align:center">¡Registro enviado!</h1>
+    <p>Tu usuario es <b>${esc(S.regUsuario)}</b>. Te enviamos un correo a <b>${esc(S.regCorreo)}</b>.</p>
+    <p>Tu cuenta queda <b>pendiente</b> hasta que un administrador la apruebe. Te avisaremos por correo cuando puedas entrar.</p>
+    <div class="row"><button class="ghost" data-a="volverLogin" style="width:100%">Volver a entrar</button></div></div>`;
+  return `<div class="center"><img class="logo" src="/app/icon-192.png" alt="Maipo River Adventure"><h1 style="text-align:center">Crear mi cuenta</h1>
+    <p class="muted" style="text-align:center">Para guías, kayak de seguridad y conductores. Un administrador aprobará tu cuenta.</p>
+    ${errBox()}<form data-f="registro">
+      <label for="rg-n">Nombre y apellido</label><input id="rg-n" name="nombre" autocomplete="name" required>
+      <div class="grid2"><div><label for="rg-t">Teléfono</label><input id="rg-t" name="telefono" inputmode="tel" autocomplete="tel" placeholder="+56 9…" required></div>
+        <div><label for="rg-c">Correo</label><input id="rg-c" name="correo" type="email" autocomplete="email" required></div></div>
+      <label for="rg-u">Usuario (para entrar)</label><input id="rg-u" name="usuario" autocapitalize="none" autocomplete="username" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,29}" placeholder="ej.: nico.aravena" required>
+      <div class="grid2"><div><label for="rg-p">Contraseña (mín. 8)</label><input id="rg-p" name="password" type="password" minlength="8" autocomplete="new-password" required></div>
+        <div><label for="rg-p2">Repítela</label><input id="rg-p2" name="password2" type="password" minlength="8" autocomplete="new-password" required></div></div>
+      <label>¿Qué funciones puedes cumplir? (opcional)</label><div class="chips">${Object.keys(FN).map(f => `<label class="chip"><input type="checkbox" name="fn" value="${f}"> ${esc(FN_C[f])}</label>`).join('')}</div>
+      <div class="row"><button type="submit" style="width:100%">Enviar registro</button></div></form>
+    <div class="row" style="justify-content:center"><button class="ghost" data-a="volverLogin">Ya tengo cuenta</button></div></div>`;
 }
 // Recuperar contraseña: pedir el enlace por correo, y crear la nueva al abrir el enlace (/app/#clave:TOKEN).
 function vRecuperar() {
@@ -794,7 +826,7 @@ function restaurarValores(o) { for (const [id, v] of Object.entries(o)) { const 
 function render() {
   const raiz = $('#raiz');
   if (S.cargando && S.token && !S.cuenta) { raiz.innerHTML = '<div class="center"><p class="muted" style="text-align:center" role="status">Cargando…</p></div>'; return; }
-  if (!S.token || !S.cuenta) { raiz.innerHTML = S.recuperar ? vRecuperar() : S.instalado ? vLogin() : vInstalar(); return; }
+  if (!S.token || !S.cuenta) { raiz.innerHTML = S.registro ? vRegistro() : S.recuperar ? vRecuperar() : S.instalado ? vLogin() : vInstalar(); return; }
   const v = S.vista;
   let cuerpo;
   if (v === 'perfil') cuerpo = vPerfil();
@@ -842,8 +874,23 @@ const A = {
     if (ruta) irRuta(ruta); else refrescar(true);
   },
   olvide: () => { S.recuperar = 'pedir'; S.error = ''; render(); },
-  volverLogin: () => { S.recuperar = ''; S.error = ''; history.replaceState(null, '', location.pathname); render(); },
+  registrarme: () => { S.registro = 'form'; S.error = ''; render(); window.scrollTo(0, 0); },
+  volverLogin: () => { S.recuperar = ''; S.registro = ''; S.error = ''; history.replaceState(null, '', location.pathname); render(); },
   leidoTodos: () => ejecutar(() => post('leido', { todos: true })),
+  fnPend: async el => {
+    const c = S.equipo.find(x => x.id === +el.dataset.id), f = el.dataset.f;
+    const nuevas = c.funciones.includes(f) ? c.funciones.filter(x => x !== f) : [...c.funciones, f];
+    if (!nuevas.length) { c.funciones = []; render(); return; } // en una solicitud se puede dejar sin funciones hasta aprobar
+    await ejecutar(() => post('equipo_editar', { id: c.id, funciones: nuevas }));
+  },
+  aprobar: async el => {
+    const c = S.equipo.find(x => x.id === +el.dataset.id);
+    await ejecutar(() => post('equipo_aprobar', { id: c.id, aprobar: true, funciones: c.funciones }), `${el.dataset.n} ya puede entrar`);
+  },
+  rechazar: async el => {
+    if (!(await dialogo({ titulo: `¿Rechazar a ${el.dataset.n}?`, texto: 'Se borra la solicitud. Si fue un error, puede registrarse de nuevo.', si: 'Rechazar', no: 'Volver' }))) return;
+    await ejecutar(() => post('equipo_aprobar', { id: +el.dataset.id, aprobar: false }), 'Solicitud rechazada');
+  },
   elegirFotos: () => { const i = $('#fotos-in'); if (i) i.click(); },
   fotosLuego: () => { S.pedirFotos = false; render(); },
   borrarFoto: async el => {
@@ -942,7 +989,7 @@ const A = {
   }
 };
 // Acciones que abren cuadros o piden permisos del navegador no deben quedar bloqueadas por el "ocupado".
-const LIBRES = new Set(['elegirFotos', 'fotosLuego', 'olvide', 'volverLogin', 'ir', 'armarDia', 'dia', 'periodo', 'copiar', 'cerrarClave', 'cerrarTip', 'ahoraNo', 'activarAvisos', 'abrirAviso', 'salir']);
+const LIBRES = new Set(['registrarme', 'elegirFotos', 'fotosLuego', 'olvide', 'volverLogin', 'ir', 'armarDia', 'dia', 'periodo', 'copiar', 'cerrarClave', 'cerrarTip', 'ahoraNo', 'activarAvisos', 'abrirAviso', 'salir']);
 document.addEventListener('click', e => {
   const toast = e.target.closest('#toast[data-ruta]'); if (toast) { $('#toast').hidden = true; irRuta(toast.dataset.ruta); return; }
   const el = e.target.closest('[data-a]'); if (!el || !A[el.dataset.a]) return;
@@ -971,6 +1018,11 @@ document.addEventListener('submit', e => {
         S.d.respaldos = await post('respaldo_config', { url: d.url });
         if (d.url) { await post('respaldo_ahora', { prueba: true }); S.d.respaldos = await post('respaldo_ahora'); aviso('Drive conectado', 'Ya se guardó el primer respaldo.'); }
         render(); return;
+      }
+      if (k === 'registro') {
+        if (d.password !== d.password2) { S.error = 'Las dos contraseñas no son iguales.'; render(); return; }
+        const r = await pedir('POST', '/api/app', { accion: 'registro', nombre: d.nombre, telefono: d.telefono, correo: d.correo, usuario: d.usuario, password: d.password, funciones: fn }, { publico: true });
+        S.registro = 'listo'; S.regUsuario = r.usuario; S.regCorreo = r.correo; render(); window.scrollTo(0, 0); return;
       }
       if (k === 'recuperar') {
         const r = await pedir('POST', '/api/app', { accion: 'recuperar', dato: d.dato }, { publico: true });

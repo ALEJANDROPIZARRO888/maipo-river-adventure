@@ -72,6 +72,8 @@ async function login({ q, b, req }) {
   const usuario = clip(b.usuario, 60).toLowerCase().replace(/^@/, ''), ip = clientIp(req);
   if (await bloqueado(usuario, ip)) throw new Fallo(429, 'Demasiados intentos, espera unos minutos.');
   const [c] = await q`select * from cuentas where usuario = ${usuario}`;
+  // Solo quien sabe la clave se entera de que su cuenta está pendiente (no revela qué usuarios existen).
+  if (c && c.pendiente && claveOk(b.password, c.pass_hash)) throw new Fallo(403, 'Tu cuenta está pendiente: un administrador debe aprobarla. Te avisamos por correo.');
   if (!c || !c.activa || !claveOk(b.password, c.pass_hash)) {
     await registrarFallo(usuario, ip);
     throw new Fallo(401, 'Usuario o contraseña incorrectos.');
@@ -169,7 +171,7 @@ async function avisosDe({ q, yo }) {
 
 async function equipo({ q, yo }) {
   soloAdmin(yo);
-  const gente = await q`select c.id, c.tipo, c.usuario, c.nombre, c.correo, c.telefono, c.funciones, c.activa, c.es_maestra, c.verificada,
+  const gente = await q`select c.id, c.tipo, c.usuario, c.nombre, c.correo, c.telefono, c.funciones, c.activa, c.es_maestra, c.verificada, c.pendiente, c.registrada,
       (select count(*)::int from turnos t where t.trabajador_id = c.id and t.estado in ('cerrado', 'pagado') and date_trunc('month', t.cerrado_en) = date_trunc('month', now())) as mes,
       (select count(*)::int from turnos t where t.trabajador_id = c.id and t.estado in ('asignado', 'aceptado', 'cerrado', 'pagado')) as carga
     from cuentas c order by c.tipo, c.nombre`;
@@ -406,6 +408,7 @@ async function equipoEditar({ q, yo, b }) {
   }
   if ('activa' in b) {
     if (c.es_maestra) throw new Fallo(409, 'La cuenta maestra no se puede dar de baja.');
+    if (c.pendiente) throw new Fallo(409, 'Esta cuenta está por aprobar: usa Aprobar o Rechazar.');
     await q`update cuentas set activa = ${b.activa === true} where id = ${id}`;
   }
   if ('verificada' in b) {
@@ -415,6 +418,29 @@ async function equipoEditar({ q, yo, b }) {
   }
   if (b.reset_clave) { clave = claveTemporal(); await q`update cuentas set pass_hash = ${hashClave(clave)} where id = ${id}`; }
   return { ok: true, clave };
+}
+
+// ---- Solicitudes de registro (autoregistro del trabajador)
+async function equipoAprobar({ q, yo, b, req }) {
+  soloAdmin(yo);
+  const id = parseInt(b.id, 10);
+  const [c] = id > 0 ? await q`select * from cuentas where id = ${id} and pendiente` : [];
+  if (!c) throw new Fallo(404, 'La solicitud no existe o ya fue revisada.');
+  if (b.aprobar) {
+    const fn = 'funciones' in b ? b.funciones : c.funciones;
+    if (!funcionesOk(fn)) throw new Fallo(400, 'Elige al menos una función antes de aprobar.');
+    await q`update cuentas set pendiente = false, activa = true, funciones = ${fn}::text[] where id = ${id}`;
+    const base = process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`;
+    if (c.correo) await conTope(sendMail({ to: c.correo, subject: 'Tu cuenta de la app Maipo River ya está activa',
+      html: emailShell(`<h2 style="margin:8px 0">¡Listo, ${esc(c.nombre.split(' ')[0])}!</h2>
+        <p>${esc(yo.nombre)} aprobó tu cuenta. Ya puedes entrar con tu usuario <b>${esc(c.usuario)}</b> y la contraseña que elegiste.</p>
+        <p style="margin:16px 0"><a href="${base}/app" style="background:#5980a6;color:#fff;text-decoration:none;padding:12px 18px;display:inline-block;font-weight:700">Abrir la app</a></p>
+        <p style="font-size:13px;color:#5b6167">Agrégala a la pantalla de inicio del celular y activa los avisos para recibir tus bajadas.</p>`) }), 6000);
+    return { ok: true, aprobada: true };
+  }
+  // Rechazar: la cuenta nunca tuvo turnos, así que se borra.
+  await q`delete from cuentas where id = ${id} and pendiente`;
+  return { ok: true, aprobada: false };
 }
 
 async function perfil({ q, yo, b }) {
@@ -604,9 +630,39 @@ async function albumEnviar({ q, yo, b, req }) {
   } catch (e) { throw comoFallo(e); }
 }
 
+// ---------------------------------------------------------------- autoregistro (público)
+const USUARIO = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+async function registro({ q, b, req }) {
+  const ip = clientIp(req);
+  if (await bloqueado('reg:' + ip, ip)) throw new Fallo(429, 'Demasiados intentos, espera unos minutos.');
+  const nombre = clip(b.nombre, 80), tel = clip(b.telefono, 40), correo = clip(b.correo, 160).toLowerCase();
+  const usuario = clip(b.usuario, 30).toLowerCase().replace(/^@/, ''), pw = String(b.password || '');
+  const fn = Array.isArray(b.funciones) ? b.funciones.filter(f => FUNCIONES.includes(f)) : [];
+  if (nombre.split(/\s+/).filter(Boolean).length < 2) throw new Fallo(400, 'Escribe tu nombre y apellido.');
+  if (tel.replace(/\D/g, '').length < 8) throw new Fallo(400, 'Escribe un teléfono válido.');
+  if (!MAIL.test(correo)) throw new Fallo(400, 'El correo no es válido.');
+  if (!USUARIO.test(usuario)) throw new Fallo(400, 'El usuario debe tener de 3 a 30 letras o números, sin espacios (puedes usar punto, guion o guion bajo).');
+  if (usuario.endsWith('.admin') || usuario === 'admin') throw new Fallo(400, 'Ese usuario está reservado. Elige otro.');
+  if (pw.length < 8) throw new Fallo(400, 'La contraseña debe tener al menos 8 caracteres.');
+  await registrarFallo('reg:' + ip, ip); // cuenta cada registro: frena a quien intente crear cuentas en masa
+  const [ya] = await q`select usuario from cuentas where tipo = 'trabajador' and lower(correo) = ${correo} limit 1`;
+  if (ya) throw new Fallo(409, 'Ya hay una cuenta con ese correo. Si no recuerdas tu contraseña, usa “¿Olvidaste tu contraseña?”.');
+  const [c] = await q`insert into cuentas (tipo, usuario, nombre, correo, telefono, pass_hash, funciones, verificada, activa, pendiente, registrada)
+    values ('trabajador', ${usuario}, ${nombre}, ${correo}, ${tel}, ${hashClave(pw)}, ${fn}::text[], false, false, true, now())
+    on conflict (usuario) do nothing returning id`;
+  if (!c) throw new Fallo(409, 'Ese usuario ya existe. Elige otro.');
+  await conTope(sendMail({ to: correo, subject: 'Recibimos tu registro — app Maipo River',
+    html: emailShell(`<h2 style="margin:8px 0">Hola ${esc(nombre.split(' ')[0])}, recibimos tu registro</h2>
+      <p>Tu usuario es <b>${esc(usuario)}</b>. Por seguridad no enviamos tu contraseña por correo: es la que elegiste.</p>
+      <p>Tu cuenta queda <b>pendiente</b> hasta que un administrador la apruebe. Te avisaremos por correo cuando puedas entrar.</p>
+      <p style="font-size:13px;color:#5b6167">Si no fuiste tú, ignora este correo.</p>`) }), 6000);
+  await notificar(q, 'admins', { tipo: 'registro', titulo: 'Nueva solicitud de registro', cuerpo: `${nombre} · ${usuario}. Revísala en Equipo.`, ruta: 'equipo' });
+  return { ok: true, usuario, correo };
+}
+
 const GET = { album, caudal, instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave, respaldos, exportar };
-const POST = { setup, login, recuperar, restablecer, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, caudal_config: caudalConfig, jornada, respaldo_config: respaldoConfig, respaldo_ahora: respaldoAhora, album_borrar: albumBorrar, album_enviar: albumEnviar };
-const PUBLICAS = new Set(['instalado', 'setup', 'login', 'recuperar', 'restablecer']);
+const POST = { setup, login, registro, recuperar, restablecer, equipo_aprobar: equipoAprobar, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, caudal_config: caudalConfig, jornada, respaldo_config: respaldoConfig, respaldo_ahora: respaldoAhora, album_borrar: albumBorrar, album_enviar: albumEnviar };
+const PUBLICAS = new Set(['instalado', 'setup', 'login', 'registro', 'recuperar', 'restablecer']);
 
 export default async function handler(req, res) {
   if (cors(req, res)) return;

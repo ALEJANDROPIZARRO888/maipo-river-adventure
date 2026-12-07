@@ -57,6 +57,9 @@ export function ensureApp() {
         leido boolean not null default false
       )`,
       q`alter table avisos add column if not exists ruta text`,
+      // Autoregistro: la cuenta nace inactiva y pendiente hasta que un admin la aprueba en Equipo.
+      q`alter table cuentas add column if not exists pendiente boolean not null default false`,
+      q`alter table cuentas add column if not exists registrada timestamptz`,
       q`create index if not exists avisos_cuenta on avisos (cuenta_id, id desc)`,
       // Un teléfono que activó los avisos = una suscripción (dirección del servicio de push del navegador + llaves).
       q`create table if not exists push_subs (

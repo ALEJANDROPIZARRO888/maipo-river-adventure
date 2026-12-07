@@ -49,6 +49,12 @@
   .bp > i::before { left:5px; top:0; width:1px; height:100%; } .bp > i::after { top:5px; left:0; width:100%; height:1px; }
   .bp > i.tl { top:-6px; left:-6px; } .bp > i.tr { top:-6px; right:-6px; } .bp > i.bl { bottom:-6px; left:-6px; } .bp > i.br { bottom:-6px; right:-6px; }
   .consent { font-size:13px; line-height:1.6; max-height:200px; overflow:auto; padding-right:12px; color:rgba(29,31,32,.76); }
+  .pad-wrap { position:relative; background:#fff; border:1px solid var(--line, rgba(29,31,32,.2)); margin-top:4px; touch-action:none; }
+  #pad { display:block; width:100%; height:170px; cursor:crosshair; touch-action:none; }
+  .pad-linea { position:absolute; left:28px; right:16px; bottom:38px; border-bottom:1px solid rgba(29,31,32,.25); pointer-events:none; }
+  .pad-x { position:absolute; left:10px; bottom:40px; font-size:14px; color:rgba(29,31,32,.35); pointer-events:none; }
+  .pad-acc { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:6px; }
+  .pad-borrar { background:none; border:1px solid rgba(29,31,32,.25); min-height:36px; padding:0 14px; font:inherit; font-size:13px; cursor:pointer; }
   .sign { font-family:'Barlow Condensed',sans-serif !important; font-size:21px !important; letter-spacing:.02em; min-height:50px !important; }
   .btn { width:100%; min-height:56px; font:600 17px 'Barlow Condensed',sans-serif; letter-spacing:.02em; margin-top:20px; background:var(--accent); color:var(--bg); border:1px solid var(--accent); cursor:pointer; }
   .btn:hover { background:var(--a600); } .btn:disabled { opacity:.45; cursor:not-allowed; }
@@ -123,6 +129,11 @@
         <input type="text" id="firma" class="sign" maxlength="120" autocomplete="off">
         <div class="note" id="firmaNota" style="font-size:11.5px"></div>
       </div>
+      <div style="margin-top:14px">
+        <label id="lDibujo"></label>
+        <div class="pad-wrap"><canvas id="pad" aria-label="Recuadro para firmar con el dedo, lápiz o mouse" role="img"></canvas><span class="pad-linea" aria-hidden="true"></span><span class="pad-x" aria-hidden="true">✕</span></div>
+        <div class="pad-acc"><span class="note" id="padNota"></span><button type="button" class="pad-borrar" id="padBorrar"></button></div>
+      </div>
     </div>
 
     <button type="submit" class="btn" id="submit"></button>
@@ -190,6 +201,7 @@
       consentTitle: 'Consentimiento de seguridad',
       consentCheck: 'He leído y acepto el consentimiento de seguridad y la política de uso de imagen.',
       sign: 'Escribe tu nombre completo como firma electrónica', signHint: 'Tu nombre completo, tal como en tu documento',
+      dibujo: 'Firma aquí con tu dedo, lápiz o mouse', padVacio: 'Dibuja tu firma en el recuadro.', padOk: 'Firma dibujada ✓', borrar: 'Borrar',
       submit: 'Enviar ficha', sending: 'Enviando…',
       sentTitle: '¡Listo, nos vemos en el río!', next: 'Qué pasa ahora', another: 'Registrar a otra persona',
       ageNone: 'La usamos para el chaleco y la charla de seguridad',
@@ -199,7 +211,7 @@
       steps: ['Llega 20 minutos antes a la base, en San Alfonso.', 'Trae traje de baño, toalla y una muda seca. El casco, el chaleco y el traje los ponemos nosotros.', 'Tu guía dará la charla de seguridad antes de subir a la balsa.'],
       foot: 'Después de la bajada te enviamos las fotos del día por correo, de regalo. Si quieres el video del descenso, tu guía te pasará el enlace.',
       lineDefault: 'Rafting en el río Maipo',
-      e: { name: 'Escribe tu nombre y apellido.', rut: 'Falta tu RUT o pasaporte.', birth: 'Revisa tu fecha de nacimiento.', tel: 'Falta tu teléfono.', mail: 'Revisa tu correo: ahí te llegan las fotos.', emg: 'Falta el contacto de emergencia.', apo: 'Por ser menor de 18, completa los datos del apoderado.', consent: 'Debes aceptar el consentimiento de seguridad.', sign: 'Escribe tu nombre completo como firma.', net: 'No pudimos enviar la ficha. Revisa tu conexión e inténtalo otra vez.', rate: 'Demasiados envíos seguidos. Espera unos minutos e inténtalo de nuevo.' },
+      e: { name: 'Escribe tu nombre y apellido.', rut: 'Falta tu RUT o pasaporte.', birth: 'Revisa tu fecha de nacimiento.', tel: 'Falta tu teléfono.', mail: 'Revisa tu correo: ahí te llegan las fotos.', emg: 'Falta el contacto de emergencia.', apo: 'Por ser menor de 18, completa los datos del apoderado.', consent: 'Debes aceptar el consentimiento de seguridad.', dibujo: 'Falta tu firma dibujada en el recuadro.', sign: 'Escribe tu nombre completo como firma.', net: 'No pudimos enviar la ficha. Revisa tu conexión e inténtalo otra vez.', rate: 'Demasiados envíos seguidos. Espera unos minutos e inténtalo de nuevo.' },
       consentText: 'Declaro conocer que el descenso en el río Maipo es una actividad de riesgo que se realiza en un medio natural cambiante, y que participo de forma libre y voluntaria. He informado verazmente mi estado de salud, mis condiciones médicas y si sé nadar. Me comprometo a usar en todo momento el casco, el chaleco de flotación y el traje entregados por la empresa, y a seguir las instrucciones del guía a cargo de mi balsa y del kayak de seguridad, tanto en la charla previa como durante el descenso. Autorizo a Maipo River Adventure a suspender, acortar o modificar el descenso por condiciones de caudal, clima o seguridad, sin derecho a devolución cuando la actividad ya haya comenzado. Libero a la empresa y a su personal de responsabilidad por daños derivados del incumplimiento de estas instrucciones o de la omisión de información sobre mi salud. Al escribir mi nombre completo y marcar la casilla firmo este documento electrónicamente, con la misma validez que una firma manuscrita, quedando registrados la fecha, la hora y la dirección IP del envío.'
     },
     EN: {
@@ -220,6 +232,7 @@
       consentTitle: 'Safety consent',
       consentCheck: 'I have read and accept the safety consent and the image use policy.',
       sign: 'Type your full name as your electronic signature', signHint: 'Your full legal name',
+      dibujo: 'Sign here with your finger, stylus or mouse', padVacio: 'Draw your signature in the box.', padOk: 'Signature drawn ✓', borrar: 'Clear',
       submit: 'Submit form', sending: 'Sending…',
       sentTitle: 'All set — see you on the river!', next: 'What happens now', another: 'Register another person',
       ageNone: 'Used for vest sizing and the safety briefing',
@@ -229,7 +242,7 @@
       steps: ['Arrive 20 minutes early at our base in San Alfonso.', 'Bring swimwear, a towel and dry clothes. Helmet, vest and wetsuit are on us.', 'Your guide gives the safety briefing before you board.'],
       foot: 'After the descent we email you the day’s photos as a gift. If you want the descent video, your guide will send you the link.',
       lineDefault: 'Maipo river rafting',
-      e: { name: 'Enter your first and last name.', rut: 'Your ID or passport is missing.', birth: 'Check your date of birth.', tel: 'Your phone is missing.', mail: 'Check your email: that is where photos are sent.', emg: 'Emergency contact is missing.', apo: 'Under 18: complete the guardian details.', consent: 'You must accept the safety consent.', sign: 'Type your full name as signature.', net: 'We could not submit the form. Check your connection and try again.', rate: 'Too many submissions in a row. Wait a few minutes and try again.' },
+      e: { name: 'Enter your first and last name.', rut: 'Your ID or passport is missing.', birth: 'Check your date of birth.', tel: 'Your phone is missing.', mail: 'Check your email: that is where photos are sent.', emg: 'Emergency contact is missing.', apo: 'Under 18: complete the guardian details.', consent: 'You must accept the safety consent.', dibujo: 'Please draw your signature in the box.', sign: 'Type your full name as signature.', net: 'We could not submit the form. Check your connection and try again.', rate: 'Too many submissions in a row. Wait a few minutes and try again.' },
       consentText: 'I acknowledge that descending the Maipo river is a risk activity carried out in a changing natural environment, and that I take part freely and voluntarily. I have truthfully reported my health condition, any medical conditions, and whether I can swim. I undertake to wear the helmet, buoyancy vest and wetsuit provided by the company at all times, and to follow the instructions of the guide in charge of my raft and of the safety kayaker, both in the pre-trip briefing and during the descent. I authorise Maipo River Adventure to suspend, shorten or modify the descent due to water level, weather or safety conditions, with no refund once the activity has begun. I release the company and its staff from liability for harm arising from failure to follow these instructions or from withholding information about my health. By typing my full name and checking the box I sign this document electronically, with the same validity as a handwritten signature; the date, time and IP address of submission are recorded.'
     }
   };
@@ -251,6 +264,37 @@
   function words(t) { return t.trim().split(/\s+/).filter(Boolean).length; }
   function setChk(id, on) { var b = $(id); b.setAttribute('aria-checked', on ? 'true' : 'false'); b.querySelector('.box').textContent = on ? '✓' : ''; }
 
+  // ---- Firma dibujada: lápiz azul, con dedo, lápiz táctil o mouse (Pointer Events). Se envía como PNG.
+  var pad = (function () {
+    var c = document.getElementById('pad'), ctx = c.getContext('2d'), o = { vacio: true, trazo: 0 }, dib = false, ult = null, trazos = [];
+    function tam() {
+      var r = c.getBoundingClientRect(), k = window.devicePixelRatio || 1;
+      if (!r.width) return;
+      c.width = Math.round(r.width * k); c.height = Math.round(r.height * k);
+      ctx.setTransform(k, 0, 0, k, 0, 0); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1a3fa8';
+      trazos.forEach(function (t) { for (var i = 1; i < t.length; i++) linea(t[i - 1], t[i]); });
+    }
+    function pos(e) { var r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, p: e.pressure && e.pointerType === 'pen' ? e.pressure : 0.5 }; }
+    function linea(a, b) { ctx.lineWidth = 1.6 + 2.2 * b.p; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+    c.addEventListener('pointerdown', function (e) { e.preventDefault(); c.setPointerCapture(e.pointerId); dib = true; ult = pos(e); trazos.push([ult]); });
+    c.addEventListener('pointermove', function (e) {
+      if (!dib) return; e.preventDefault();
+      var p = pos(e); linea(ult, p); o.trazo += Math.hypot(p.x - ult.x, p.y - ult.y); ult = p; trazos[trazos.length - 1].push(p);
+      if (o.vacio && o.trazo > 40) { o.vacio = false; document.getElementById('msg').textContent = ''; render(); }
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { c.addEventListener(ev, function () { dib = false; }); });
+    o.borrar = function () { trazos = []; o.vacio = true; o.trazo = 0; ctx.clearRect(0, 0, c.width, c.height); render(); };
+    // PNG reducido (máx. 600 px de ancho) para que la ficha no pese de más.
+    o.imagen = function () {
+      if (o.vacio) return undefined;
+      var k = Math.min(1, 600 / c.width), t = document.createElement('canvas'); t.width = Math.round(c.width * k); t.height = Math.round(c.height * k);
+      t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); return t.toDataURL('image/png');
+    };
+    window.addEventListener('resize', tam); setTimeout(tam, 0);
+    return o;
+  })();
+  document.getElementById('padBorrar').onclick = function () { pad.borrar(); };
+
   function render() {
     var T = TX[st.lang], a = edad(), menor = a !== null && a < 18;
     document.documentElement.lang = st.lang.toLowerCase();
@@ -271,6 +315,7 @@
     $('edadNota').textContent = a === null ? T.ageNone : (menor ? T.yearsMinor(a) : T.years(a));
     var ok = words($('firma').value) >= 2 && $('firma').value.trim().length > 5;
     $('firmaNota').textContent = ok ? T.signOk : T.signBad;
+    $('lDibujo').textContent = T.dibujo + ' *'; $('padNota').textContent = pad.vacio ? T.padVacio : T.padOk; $('padBorrar').textContent = T.borrar;
     $('submit').textContent = st.busy ? T.sending : T.submit; $('submit').disabled = st.busy;
     $('tSentTitle').textContent = T.sentTitle; $('sentBody').textContent = T.sentBody(st.sentName); $('tNext').textContent = T.next;
     $('steps').innerHTML = ''; T.steps.forEach(function (t, i) {
@@ -310,6 +355,7 @@
     if (menor && (!$('apoNom').value.trim() || !$('apoRut').value.trim())) return fail('apo');
     if (!st.consent) return fail('consent');
     if (words(firma) < 2 || firma.length <= 5) return fail('sign');
+    if (pad.vacio || pad.trazo < 40) return fail('dibujo');
 
     st.busy = true; $('msg').textContent = ''; render();
     var payload = {
@@ -320,7 +366,7 @@
       emergencia: $('emg').value.trim(), medico: $('med').value.trim() || (st.lang === 'ES' ? 'ninguna' : 'none'),
       sabeNadar: st.nada, usoImagen: st.foto, grupo: $('grupo').value.trim() || undefined, acompanantes: $('acomp').value.trim() || undefined,
       apoderado: menor ? $('apoNom').value.trim() : '', apoderadoRut: menor ? $('apoRut').value.trim() : '',
-      consentimiento: true, consentTexto: T.consentText, firma: firma, idiomaFicha: st.lang
+      consentimiento: true, consentTexto: T.consentText, firma: firma, firmaImg: pad.imagen(), idiomaFicha: st.lang
     };
     fetch('/api/ficha', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, ok: r.ok, j: j }; }); })
@@ -335,7 +381,7 @@
 
   $('another').onclick = function () {
     ['name', 'rut', 'nac', 'tel', 'mail', 'nat', 'idioma', 'emg', 'med', 'apoNom', 'apoRut', 'firma', 'acomp'].forEach(function (id) { $(id).value = ''; });
-    st.consent = false; setChk('cConsent', false); $('msg').textContent = '';
+    st.consent = false; setChk('cConsent', false); $('msg').textContent = ''; pad.borrar();
     $('sent').style.display = 'none'; $('form').style.display = 'block'; render(); window.scrollTo(0, 0);
   };
 

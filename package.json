@@ -12,6 +12,7 @@
   "dependencies": {
     "@neondatabase/serverless": "^0.10.4",
     "@vercel/blob": "^1.1.1",
+    "@vercel/functions": "^3.12.2",
     "nodemailer": "^6.9.16",
     "qrcode": "^1.5.4",
     "web-push": "^3.6.7"

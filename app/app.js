@@ -268,17 +268,22 @@ function consejo() {
 
 
 // ---- Respaldos (admin): descargar todo en CSV y copia semanal a Google Drive (vía un Apps Script del dueño)
-const SCRIPT_DRIVE = clave => `// Respaldo semanal de la app Maipo River en tu Google Drive.
-// Crea una planilla por respaldo en la carpeta "Respaldos Maipo River" y guarda las últimas 12.
+const SCRIPT_DRIVE = clave => `// Conexión de la app Maipo River con tu Google Drive.
+//  - Respaldo semanal: una planilla por respaldo en "Respaldos Maipo River" (guarda las últimas 12).
+//  - Fichas de pasajeros: un PDF por ficha en "Fichas Maipo River/AAAA/AAAA-MM-DD" y una fila por ficha
+//    en la planilla "Registro de fichas — Maipo River" (una hoja por año) para la estadística.
 const CLAVE = '${clave}';
 const CARPETA = 'Respaldos Maipo River';
 const GUARDAR = 12;
+const FICHAS = 'Fichas Maipo River';
+const PLANILLA = 'Registro de fichas — Maipo River';
 
 function doPost(e) {
   let d = {};
   try { d = JSON.parse(e.postData.contents); } catch (err) { return salida({ ok: false, error: 'json' }); }
   if (d.clave !== CLAVE) return salida({ ok: false, error: 'clave' });
   if (d.prueba) { carpeta(); return salida({ ok: true, prueba: true }); }
+  if (d.accion === 'ficha') return salida(guardarFicha(d));
   const ss = SpreadsheetApp.create(d.nombre || 'Respaldo Maipo River');
   DriveApp.getFileById(ss.getId()).moveTo(carpeta());
   let primera = true;
@@ -307,6 +312,42 @@ function limpiar() {
   archivos.slice(GUARDAR).forEach(function (f) { f.setTrashed(true); });
 }
 function salida(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function sub(padre, nombre) {
+  const it = padre.getFoldersByName(nombre);
+  return it.hasNext() ? it.next() : padre.createFolder(nombre);
+}
+function guardarFicha(d) {
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const raiz = sub(DriveApp.getRootFolder(), FICHAS);
+    const dia = sub(sub(raiz, d.anio), d.carpeta);
+    const nombre = d.archivo + '.pdf';
+    const viejos = dia.getFilesByName(nombre);
+    while (viejos.hasNext()) viejos.next().setTrashed(true);
+    const pdf = Utilities.newBlob(d.html, 'text/html', d.archivo + '.html').getAs('application/pdf').setName(nombre);
+    const archivo = dia.createFile(pdf);
+    const ss = planilla(raiz);
+    let hoja = ss.getSheetByName(d.anio);
+    if (!hoja) {
+      hoja = ss.insertSheet(d.anio);
+      hoja.appendRow(d.columnas); hoja.setFrozenRows(1);
+      hoja.getRange(1, 1, 1, d.columnas.length).setFontWeight('bold').setBackground('#1d2d3d').setFontColor('#ffffff');
+    }
+    const fila = d.fila.concat([archivo.getUrl()]);
+    const ya = hoja.getRange('A:A').createTextFinder(String(d.id)).matchEntireCell(true).findNext();
+    if (ya && ya.getRow() > 1) hoja.getRange(ya.getRow(), 1, 1, fila.length).setValues([fila]);
+    else hoja.appendRow(fila);
+    return { ok: true, url: archivo.getUrl() };
+  } finally { lock.releaseLock(); }
+}
+function planilla(raiz) {
+  const it = raiz.getFilesByName(PLANILLA);
+  if (it.hasNext()) return SpreadsheetApp.open(it.next());
+  const ss = SpreadsheetApp.create(PLANILLA);
+  DriveApp.getFileById(ss.getId()).moveTo(raiz);
+  ss.getSheets()[0].setName('Léeme').getRange(1, 1, 3, 1).setValues([['Registro de fichas de pasajeros de Maipo River Adventure.'], ['Una hoja por año y una fila por ficha. Lo escribe la app sola: no cambies los títulos de las columnas.'], ['Los datos personales (RUT, teléfono, correo, emergencia) están solo en el PDF de cada ficha.']]);
+  return ss;
+}
 `;
 // CSV y ZIP en el teléfono (sin librerías): ';' y BOM para que Excel en Chile lo abra directo.
 const aCSV = t => '﻿' + [t.columnas, ...t.filas].map(r => r.map(v => { const x = String(v ?? ''); return /[;"\n\r]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }).join(';')).join('\r\n') + '\r\n';
@@ -328,6 +369,14 @@ function zip(archivos) { // [{nombre, texto}] -> Blob (ZIP sin compresión)
 function bajar(blob, nombre) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
 const fechaHora = ms => new Date(ms).toLocaleString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' });
 const haceDias = ms => { const d = Math.floor((Date.now() - ms) / 864e5); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`; };
+function tarjetaFichasDrive(r) {
+  const f = r.fichasDrive; if (!f) return '';
+  return `<div class="card"><div class="head"><b>Fichas en Google Drive</b>${r.configurado ? `<span class="tag">${f.pendientes ? plural(f.pendientes, 'pendiente', 'pendientes') : 'al día'}</span>` : ''}</div>
+    <div class="small">${plural(f.enviadas, 'ficha guardada', 'fichas guardadas')} en PDF y en la planilla${f.ultima ? ` · última ${esc(cuando(f.ultima))}` : ''}.</div>
+    ${!r.configurado ? '<p class="small muted">Se activan al conectar Google Drive (abajo). Las fichas que ya existen se envían todas en ese momento.</p>' : ''}
+    ${r.configurado && f.error ? `<div class="err">Última falla: ${esc(f.error)}</div>` : ''}
+    ${r.configurado && f.pendientes ? `<div class="row"><button data-a="fichasDrive">Enviar ${f.pendientes > 25 ? '25 pendientes' : 'pendientes'} ahora</button></div><div class="muted small">Cada ficha nueva se envía sola al llenarse; las pendientes también se reintentan cada noche.</div>` : ''}</div>`;
+}
 function vRespaldos() {
   const r = S.d.respaldos; if (!r) return cargandoTxt;
   const ok = r.ultimoOk, ult = r.ultimo, c = r.conteo;
@@ -340,13 +389,18 @@ function vRespaldos() {
       ${ult && !ult.ok ? `<div class="err">El último intento falló (${esc(fechaHora(ult.en))}): ${esc(ult.error)}</div>` : ''}
       ${atrasado && ok ? '<div class="warn">Pasó más de una semana sin respaldo. Revisa la conexión o toca “Respaldar ahora”.</div>' : ''}
       ${r.configurado ? '<div class="row"><button data-a="respaldoAhora">Respaldar ahora</button></div>' : ''}</div>
+    ${tarjetaFichasDrive(r)}
     <div class="stats">${[['reservas', 'reservas'], ['fichas', 'fichas'], ['bajadas', 'bajadas']].map(([k, t]) => `<div class="stat"><b>${c[k]}</b><span class="muted">${t}</span></div>`).join('')}</div>
     <div class="card"><div class="head"><b>Descargar todo ahora</b></div>
       <p class="small muted">Un archivo CSV por tabla, listo para abrir en Excel o Google Sheets. No incluye contraseñas ni claves.</p>
       <div class="row"><button data-a="exportarZip">Descargar todo (ZIP)</button></div>
       <div class="row">${Object.entries(r.tablas).map(([k, t]) => `<button class="ghost" data-a="exportarUna" data-t="${esc(k)}">${esc(t)}</button>`).join('')}</div></div>
     <details class="card" data-k="drive"${abierto('drive', !r.configurado) ? ' open' : ''}><summary><b>Copia semanal a Google Drive</b> <span class="tag">${r.configurado ? 'Conectada' : 'Sin conectar'}</span></summary>
-      <p class="small">Cada <b>lunes a las 04:00</b> la app crea una planilla nueva en la carpeta <b>“Respaldos Maipo River”</b> de tu Drive, con una hoja por tabla. Se guardan las últimas 12 (tres meses).</p>
+      <p class="small">Con esta conexión, en el Drive de la cuenta de Google que uses:</p>
+      <ul class="small"><li>Cada <b>lunes a las 04:00</b> se crea una planilla de respaldo en <b>“Respaldos Maipo River”</b> (se guardan las últimas 12).</li>
+        <li>Cada ficha de pasajero se guarda en <b>PDF</b> en <b>“Fichas Maipo River / año / fecha de la salida”</b>.</li>
+        <li>Cada ficha suma una fila en la planilla <b>“Registro de fichas — Maipo River”</b> (una hoja por año), lista para la estadística.</li></ul>
+      <p class="small muted">Usa la cuenta de Google de la empresa (maiporiveradventure@gmail.com). Si ya habías conectado antes, copia el código de nuevo y publícalo como <b>nueva versión</b> de la misma implementación.</p>
       ${!r.clave ? '<div class="row"><button data-a="respaldoEmpezar">Empezar a conectar</button></div>' : `<ol class="small pasos-drive">
         <li>Con la cuenta de Google del negocio abre <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com → Nuevo proyecto</a>.</li>
         <li>Borra lo que aparece y pega este código. Ya trae tu clave.<div class="row"><button class="ghost" data-a="copiar" data-t="${esc(SCRIPT_DRIVE(r.clave))}">Copiar código</button></div></li>
@@ -1013,6 +1067,10 @@ const A = {
     const r = await get('exportar'), t = r.tablas[el.dataset.t], dia = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
     bajar(new Blob([aCSV(t)], { type: 'text/csv;charset=utf-8' }), `${el.dataset.t}-${dia}.csv`);
   },
+  fichasDrive: async () => {
+    const r = await post('fichas_drive'); S.d.respaldos = r;
+    aviso(r.enviadas ? `${plural(r.enviadas, 'ficha enviada', 'fichas enviadas')} al Drive` : 'No se envió ninguna ficha', r.pendientes ? `Quedan ${r.pendientes}.` : (r.error || 'Todo al día.')); render();
+  },
   respaldoEmpezar: async () => { S.d.respaldos = await post('respaldo_config', { url: '' }); render(); },
   respaldoAhora: async () => {
     try { S.d.respaldos = await post('respaldo_ahora'); aviso('Respaldo guardado en tu Drive'); }
@@ -1125,7 +1183,10 @@ document.addEventListener('submit', e => {
     try {
       if (k === 'respaldoUrl') {
         S.d.respaldos = await post('respaldo_config', { url: d.url });
-        if (d.url) { await post('respaldo_ahora', { prueba: true }); S.d.respaldos = await post('respaldo_ahora'); aviso('Drive conectado', 'Ya se guardó el primer respaldo.'); }
+        if (d.url) {
+          await post('respaldo_ahora', { prueba: true }); S.d.respaldos = await post('respaldo_ahora'); aviso('Drive conectado', 'Ya se guardó el primer respaldo. Ahora enviamos las fichas.');
+          try { S.d.respaldos = await post('fichas_drive'); } catch {}
+        }
         render(); return;
       }
       if (k === 'reservaManual') {

@@ -7,6 +7,7 @@ import { vapid, suscripcionValida, guardarSuscripcion, borrarSuscripcion, enviar
 import { exportarTablas, estadoRespaldo, configurarDrive, respaldarEnDrive, TABLAS } from './_respaldo.js';
 import { ensureFotos, bajadaDeTurno, detalleAlbum, borrarFoto, enviarAlbum, resumenAlbum } from './_fotos.js';
 import { ensureVideos, misVideos, guardarVideo, guardarMpPerfil, publicarVideo, revisarCompra, ventasVideo } from './_videos.js';
+import { estadoFichasDrive, enviarFichasDrive } from './_fichasDrive.js';
 import { caudalActual, nivel, ESTACIONES, FUENTE_WEB } from './_caudal.js';
 
 // API de la app del personal. Un solo endpoint: GET ?a=<consulta> y POST {accion, ...}. Todo (salvo instalar e iniciar sesión)
@@ -501,7 +502,7 @@ async function respaldos({ q, yo }) {
     (select count(*)::int from bajadas) as bajadas, (select count(*)::int from turnos) as turnos, (select count(*)::int from cuentas) as cuentas`;
   Object.assign(conteo, c);
   const e = await estadoRespaldo(q);
-  return { ...e, conteo, tablas: Object.fromEntries(Object.entries(TABLAS).map(([k, v]) => [k, v.titulo])) };
+  return { ...e, conteo, fichasDrive: await estadoFichasDrive(q), tablas: Object.fromEntries(Object.entries(TABLAS).map(([k, v]) => [k, v.titulo])) };
 }
 async function exportar({ q, yo }) { soloAdmin(yo); return { generado: Date.now(), tablas: await exportarTablas(q) }; }
 async function respaldoConfig({ q, yo, b }) {
@@ -704,8 +705,15 @@ async function reservaQr({ q, yo, b, req }) {
   return { ok: true, correo: r.correo };
 }
 
+async function fichasDrive({ q, yo }) {
+  soloAdmin(yo);
+  const r = await enviarFichasDrive(q, { limite: 25 });
+  if (r.sinConectar) throw new Fallo(409, 'Primero conecta tu Google Drive en esta pantalla.');
+  return { ...r, ...(await respaldos({ q, yo })) };
+}
+
 const GET = { videos, album, caudal, instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave, respaldos, exportar };
-const POST = { setup, login, registro, recuperar, restablecer, equipo_aprobar: equipoAprobar, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, caudal_config: caudalConfig, jornada, respaldo_config: respaldoConfig, respaldo_ahora: respaldoAhora, album_borrar: albumBorrar, album_enviar: albumEnviar, video_guardar: videoGuardar, video_publicar: videoPublicar, video_compra: videoCompra, reserva_qr: reservaQr };
+const POST = { setup, login, registro, recuperar, restablecer, equipo_aprobar: equipoAprobar, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, caudal_config: caudalConfig, jornada, respaldo_config: respaldoConfig, respaldo_ahora: respaldoAhora, album_borrar: albumBorrar, album_enviar: albumEnviar, video_guardar: videoGuardar, video_publicar: videoPublicar, video_compra: videoCompra, reserva_qr: reservaQr, fichas_drive: fichasDrive };
 const PUBLICAS = new Set(['instalado', 'setup', 'login', 'registro', 'recuperar', 'restablecer']);
 
 export default async function handler(req, res) {

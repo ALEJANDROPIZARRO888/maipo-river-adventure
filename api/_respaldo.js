@@ -54,7 +54,7 @@ export function aCSV({ columnas, filas }) {
 }
 
 // ---- configuración (tabla config)
-async function conf(q, k) { const [r] = await q`select v from config where k = ${k}`; if (!r) return null; try { return JSON.parse(r.v); } catch { return null; } }
+export async function conf(q, k) { const [r] = await q`select v from config where k = ${k}`; if (!r) return null; try { return JSON.parse(r.v); } catch { return null; } }
 async function guardar(q, k, v) { await q`insert into config (k, v) values (${k}, ${JSON.stringify(v)}) on conflict (k) do update set v = excluded.v`; }
 const URL_SCRIPT = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
 
@@ -72,7 +72,7 @@ export async function configurarDrive(q, url) {
   return estadoRespaldo(q);
 }
 
-async function enviarAlScript(url, cuerpo, fetchFn) {
+export async function enviarAlScript(url, cuerpo, fetchFn = fetch) {
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 50000);
   try {
     const r = await fetchFn(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(cuerpo), redirect: 'follow', signal: ctl.signal });

@@ -29,7 +29,7 @@
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:15px 18px; }
   .full { grid-column:1 / -1; }
   label { display:block; font-size:12px; margin-bottom:5px; color:rgba(29,31,32,.72); }
-  input[type=text],input[type=tel],input[type=email],input[type=date],textarea { width:100%; min-height:46px; padding:6px 10px; font:inherit; font-size:15px; color:var(--text); background:var(--surface); border:1px solid var(--line); caret-color:var(--accent); }
+  input[type=text],input[type=tel],input[type=email],input[type=date],select,textarea { width:100%; min-height:46px; padding:6px 10px; font:inherit; font-size:15px; color:var(--text); background:var(--surface); border:1px solid var(--line); caret-color:var(--accent); }
   textarea { min-height:78px; resize:vertical; }
   input:hover,textarea:hover { border-color:rgba(29,31,32,.45); }
   input:focus-visible,textarea:focus-visible { border-color:var(--accent); outline-offset:0; }
@@ -85,6 +85,7 @@
   <form id="form" novalidate autocomplete="on">
     <input class="hp" type="text" name="website" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
     <div class="grid">
+      <div class="full" id="salidaBox" hidden><label for="salidaSel"><span id="lSalida"></span> *</label><select id="salidaSel"></select><div class="note" id="nSalida"></div></div>
       <div class="full"><label for="name"><span id="lName"></span> *</label><input type="text" id="name" autocomplete="name" maxlength="120"></div>
       <div><label for="rut"><span id="lId"></span> *</label><input type="text" id="rut" placeholder="12.345.678-9" maxlength="40"></div>
       <div><label for="nac"><span id="lBirth"></span> *</label><input type="date" id="nac"><div class="note" id="edadNota"></div></div>
@@ -151,6 +152,23 @@
   var TOKEN = (qs.get('r') || '').trim();
   var SALIDA = (qs.get('salida') || '').trim().slice(0, 80);
   var GRUPO = (qs.get('grupo') || '').trim().slice(0, 80);
+  // QR fijo de la base (sin reserva ni salida en el link): el pasajero elige su salida de hoy o mañana.
+  var ELEGIR = !TOKEN && !SALIDA, HORAS = ['11:00', '14:00', '17:00'];
+  function diaCL(mas) { var d = new Date(Date.now() + mas * 864e5); return d.toLocaleDateString('en-CA', { timeZone: 'America/Santiago' }); }
+  function minutosCL() { var p = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Santiago', hour12: false }).split(':'); return +p[0] * 60 + +p[1]; }
+  function opcionesSalida() {
+    var T = TX[st.lang], ahora = minutosCL(), sel = $('salidaSel'), previo = sel.value, html = '', porDefecto = '';
+    [[0, T.hoy], [1, T.manana]].forEach(function (d) {
+      HORAS.forEach(function (h) {
+        var m = +h.slice(0, 2) * 60;
+        if (d[0] === 0 && ahora > m + 60) return; // salidas de hoy que ya partieron hace más de una hora
+        var v = diaCL(d[0]) + ' ' + h;
+        if (!porDefecto) porDefecto = v;
+        html += '<option value="' + v + '">' + d[1] + ' · ' + h + '</option>';
+      });
+    });
+    sel.innerHTML = html; sel.value = previo && sel.querySelector('option[value="' + previo + '"]') ? previo : porDefecto;
+  }
   var st = { lang: (navigator.language || '').toLowerCase().indexOf('en') === 0 ? 'EN' : 'ES', nada: true, foto: true, consent: false, sentName: '', info: null, busy: false };
 
   var TX = {
@@ -160,6 +178,7 @@
       emailHint: 'aquí te llegan las fotos y tu consentimiento', nat: 'Nacionalidad',
       langPref: 'Idioma preferido en el río', langHint: 'Español / English',
       emg: 'Contacto de emergencia (nombre y teléfono)', emgHint: 'Marta Fuentes — +56 9 8712 4409',
+      salida: '¿En qué salida vas?', salidaNota: 'Así tu guía te ve en su lista.', hoy: 'Hoy', manana: 'Mañana',
       grupo: '¿Vienes en grupo? Nombre del grupo o empresa (opcional)', grupoHint: 'Ej.: Panadería Carlitos', grupoNota: 'Todos los del grupo deben escribir el mismo nombre: así intentamos dejarlos en la misma balsa, si hay espacio.',
       acomp: 'Con quién vienes (opcional)', acompHint: 'Ej.: Juan Pérez, María Soto',
       anotherG: function (g) { return 'Registrar a otra persona de ' + g; }, share: 'Copiar el link para tu grupo', shared: 'Link copiado: compártelo por WhatsApp con tu grupo. Ya viene con el nombre del grupo.',
@@ -189,6 +208,7 @@
       emailHint: 'where we send your photos and signed consent', nat: 'Nationality',
       langPref: 'Preferred language on the river', langHint: 'English / Español',
       emg: 'Emergency contact (name and phone)', emgHint: 'Marta Fuentes — +56 9 8712 4409',
+      salida: 'Which departure are you on?', salidaNota: 'So your guide sees you on the list.', hoy: 'Today', manana: 'Tomorrow',
       grupo: 'Coming as a group? Group or company name (optional)', grupoHint: 'E.g.: Carlitos Bakery', grupoNota: 'Everyone in the group should type the same name: we try to keep you in the same raft if there is room.',
       acomp: 'Who are you coming with? (optional)', acompHint: 'E.g.: John Smith, Mary Jones',
       anotherG: function (g) { return 'Register another person from ' + g; }, share: 'Copy the link for your group', shared: 'Link copied: share it with your group. It already includes the group name.',
@@ -262,6 +282,7 @@
     var g = $('grupo').value.trim();
     $('another').textContent = g ? T.anotherG(g) : T.another;
     $('compartir').style.display = g ? '' : 'none'; $('compartir').textContent = T.share;
+    if (ELEGIR) { $('salidaBox').hidden = false; $('lSalida').textContent = T.salida; $('nSalida').textContent = T.salidaNota; opcionesSalida(); }
     $('lGrupo').textContent = T.grupo; $('grupo').placeholder = T.grupoHint; $('nGrupo').textContent = T.grupoNota;
     $('lAcomp').textContent = T.acomp; $('acomp').placeholder = T.acompHint;
   }
@@ -292,7 +313,7 @@
 
     st.busy = true; $('msg').textContent = ''; render();
     var payload = {
-      r: TOKEN || undefined, salida: SALIDA || undefined, tramo: st.info ? st.info.tramo : undefined,
+      r: TOKEN || undefined, salida: SALIDA || (ELEGIR ? $('salidaSel').value : undefined) || undefined, tramo: st.info ? st.info.tramo : undefined,
       website: $('website').value,
       nombre: name, rut: $('rut').value.trim(), nacimiento: $('nac').value, telefono: $('tel').value.trim(), email: mail,
       nacionalidad: $('nat').value.trim(), idioma: $('idioma').value.trim() || st.lang,

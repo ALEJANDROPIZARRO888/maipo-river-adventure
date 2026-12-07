@@ -1,4 +1,4 @@
-import { randomBytes, scryptSync, timingSafeEqual, createHmac } from 'node:crypto';
+import { randomBytes, scryptSync, timingSafeEqual, createHmac, createHash } from 'node:crypto';
 import { db, isAdmin } from './_lib.js';
 import { ensureBajadas } from './_bajadas.js';
 
@@ -70,6 +70,15 @@ export function ensureApp() {
       )`,
       q`create table if not exists login_intentos (id serial primary key, clave text not null, creada timestamptz not null default now())`,
       q`create index if not exists login_intentos_clave on login_intentos (clave, creada)`,
+      // Recuperar contraseña: se guarda solo el hash del enlace enviado por correo; vence en 1 hora y sirve una vez.
+      q`create table if not exists recuperaciones (
+        id serial primary key,
+        cuenta_id int not null references cuentas(id) on delete cascade,
+        token_hash text not null unique,
+        creada timestamptz not null default now(),
+        vence timestamptz not null,
+        usado timestamptz
+      )`,
       q`alter table bajadas add column if not exists publicada_por int references cuentas(id)`,
       q`alter table bajadas add column if not exists publicada_en timestamptz`,
       q`alter table fichas add column if not exists presente boolean`,
@@ -179,3 +188,7 @@ export async function usuarioLibre(nombre, tipo) {
 
 // Fecha de hoy en Chile (AAAA-MM-DD): el servidor corre en UTC y de noche ya sería "mañana".
 export const hoyCL = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
+
+// ---- Recuperar contraseña
+export const hashToken = t => createHash('sha256').update(String(t)).digest('hex');
+export const nuevoToken = () => randomBytes(32).toString('base64url');

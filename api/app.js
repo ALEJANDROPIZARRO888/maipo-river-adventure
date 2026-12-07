@@ -1,5 +1,5 @@
 import { db, cors, body, clientIp, sendMail, esc, isAdmin, emailShell, clp, fmtFecha } from './_lib.js';
-import { ensureApp, cuentaDe, firmar, hashClave, claveOk, claveTemporal, bloqueado, registrarFallo, limpiarFallos, usuarioLibre, hoyCL } from './_auth.js';
+import { ensureApp, cuentaDe, firmar, hashClave, claveOk, claveTemporal, bloqueado, registrarFallo, limpiarFallos, usuarioLibre, hoyCL, hashToken, nuevoToken } from './_auth.js';
 import { materializar, salidasDe, TRAMOS } from './_bajadas.js';
 import { tarifa, puestosDe, distribuirFichas, elegirPersonal, choque, resumenPago, balsasNecesarias, tieneCondicion, FUNCIONES, NOMBRE_FUNCION } from './_auto.js';
 import { notificar } from './_notif.js';
@@ -542,10 +542,51 @@ async function jornada({ q, yo, b }) {
   }
   return caudal({ q, query: {} });
 }
-
+// ---------------------------------------------------------------- recuperar contraseña (público)
+// Siempre responde lo mismo, exista o no la cuenta, para no revelar qué usuarios o correos existen.
+const MIN_RECUPERAR = 60; // minutos que vale el enlace
+async function recuperar({ q, b, req }) {
+  const ip = clientIp(req), dato = clip(b.dato, 160).toLowerCase().replace(/^@/, '');
+  if (dato.length < 3) throw new Fallo(400, 'Escribe tu usuario o tu correo.');
+  if (await bloqueado('rec:' + dato, ip)) throw new Fallo(429, 'Demasiados intentos, espera unos minutos.');
+  await registrarFallo('rec:' + dato, ip); // cuenta cada pedido: frena a quien intente llenar casillas de correo
+  const cuentas = await q`select id, usuario, nombre, correo, tipo from cuentas where activa and correo is not null
+    and (usuario = ${dato} or lower(correo) = ${dato}) order by tipo, id limit 3`;
+  const respuesta = { ok: true, mensaje: 'Si el usuario o correo existe y tiene correo registrado, te enviamos un enlace para crear una contraseña nueva. Revisa tu correo (y la carpeta de spam).' };
+  if (!cuentas.length) return respuesta;
+  const base = process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`;
+  const enlaces = [];
+  for (const c of cuentas) {
+    const tk = nuevoToken();
+    await q`insert into recuperaciones (cuenta_id, token_hash, vence) values (${c.id}, ${hashToken(tk)}, now() + make_interval(mins => ${MIN_RECUPERAR}))`;
+    enlaces.push({ c, url: `${base}/app/#clave:${tk}` });
+  }
+  await q`delete from recuperaciones where vence < now() - interval '1 day'`;
+  const nombre = cuentas[0].nombre.split(' ')[0];
+  await conTope(sendMail({ to: cuentas[0].correo, subject: 'Crea tu contraseña nueva — app Maipo River',
+    html: emailShell(`<h2 style="margin:8px 0">Hola ${esc(nombre)}</h2>
+      <p>Pediste crear una contraseña nueva para la app del equipo. El enlace vale ${MIN_RECUPERAR} minutos y sirve una sola vez.</p>
+      ${enlaces.map(({ c, url }) => `<p style="margin:16px 0"><a href="${url}" style="background:#5980a6;color:#fff;text-decoration:none;padding:12px 18px;display:inline-block;font-weight:700">Nueva contraseña para ${esc(c.usuario)}</a></p>`).join('')}
+      <p style="font-size:13px;color:#5b6167">Si no fuiste tú, ignora este correo: tu contraseña actual sigue igual.</p>`) }), 6000);
+  return respuesta;
+}
+async function restablecer({ q, b, req }) {
+  const ip = clientIp(req), tk = String(b.token || ''), pw = String(b.password || '');
+  if (await bloqueado('rst:' + ip, ip)) throw new Fallo(429, 'Demasiados intentos, espera unos minutos.');
+  if (pw.length < 8) throw new Fallo(400, 'La contraseña debe tener al menos 8 caracteres.');
+  // Se marca usado en la misma consulta que lo valida: dos clics al mismo enlace no lo usan dos veces.
+  const [r] = tk.length >= 20 ? await q`update recuperaciones set usado = now()
+    where token_hash = ${hashToken(tk)} and usado is null and vence > now() returning cuenta_id` : [];
+  if (!r) { await registrarFallo('rst:' + ip, ip); throw new Fallo(400, 'El enlace no es válido o ya venció. Pide uno nuevo.'); }
+  const [c] = await q`update cuentas set pass_hash = ${hashClave(pw)} where id = ${r.cuenta_id} and activa returning *`;
+  if (!c) throw new Fallo(400, 'La cuenta no está activa.');
+  await q`update recuperaciones set usado = now() where cuenta_id = ${c.id} and usado is null`; // otros enlaces pendientes dejan de valer
+  await limpiarFallos(c.usuario);
+  return { token: await firmar(c), cuenta: publica(c) };
+}
 const GET = { caudal, instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave, respaldos, exportar };
-const POST = { setup, login, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, caudal_config: caudalConfig, jornada, respaldo_config: respaldoConfig, respaldo_ahora: respaldoAhora };
-const PUBLICAS = new Set(['instalado', 'setup', 'login']);
+const POST = { setup, login, recuperar, restablecer, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, caudal_config: caudalConfig, jornada, respaldo_config: respaldoConfig, respaldo_ahora: respaldoAhora };
+const PUBLICAS = new Set(['instalado', 'setup', 'login', 'recuperar', 'restablecer']);
 
 export default async function handler(req, res) {
   if (cors(req, res)) return;

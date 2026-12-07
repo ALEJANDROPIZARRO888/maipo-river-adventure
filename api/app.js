@@ -5,6 +5,7 @@ import { tarifa, puestosDe, distribuirFichas, elegirPersonal, choque, resumenPag
 import { notificar } from './_notif.js';
 import { vapid, suscripcionValida, guardarSuscripcion, borrarSuscripcion, enviarPush } from './_push.js';
 import { exportarTablas, estadoRespaldo, configurarDrive, respaldarEnDrive, TABLAS } from './_respaldo.js';
+import { ensureFotos, bajadaDeTurno, detalleAlbum, borrarFoto, enviarAlbum, resumenAlbum } from './_fotos.js';
 import { caudalActual, nivel, ESTACIONES, FUENTE_WEB } from './_caudal.js';
 
 // API de la app del personal. Un solo endpoint: GET ?a=<consulta> y POST {accion, ...}. Todo (salvo instalar e iniciar sesión)
@@ -139,7 +140,8 @@ async function turno({ q, yo, query }) {
   const equipo = await q`select tt.puesto, tt.funcion, tt.estado, c.nombre, bo.nombre as bote from turnos tt join cuentas c on c.id = tt.trabajador_id
     left join botes bo on bo.id = tt.bote_id where tt.bajada_id = ${t.bajada_id} and tt.estado not in ('borrador', 'rechazado') order by tt.id`;
   const salida = { turno: { ...t, etiqueta: etiquetaPuesto(t.puesto, t.bote), tramoEtiqueta: TRAMOS[t.tramo] || null, funcionNombre: NOMBRE_FUNCION[t.funcion] },
-    equipo: equipo.map(e => ({ nombre: e.nombre, funcion: e.funcion, etiqueta: etiquetaPuesto(e.puesto, e.bote), estado: e.estado })) };
+    equipo: equipo.map(e => ({ nombre: e.nombre, funcion: e.funcion, etiqueta: etiquetaPuesto(e.puesto, e.bote), estado: e.estado })),
+    album: await resumenAlbum(q, t.bajada_id) };
   if (!abierto) { salida.datosOcultos = ['cerrado', 'pagado'].includes(t.estado); return salida; }
   const fichas = await q`select f.id, f.nombre, f.edad, f.idioma, f.menor, f.sabe_nadar, f.medico, f.emergencia_nombre, f.telefono, f.presente, f.bote_id,
       f.apoderado, f.uso_imagen, bo.nombre as bote,
@@ -584,14 +586,32 @@ async function restablecer({ q, b, req }) {
   await limpiarFallos(c.usuario);
   return { token: await firmar(c), cuenta: publica(c) };
 }
-const GET = { caudal, instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave, respaldos, exportar };
-const POST = { setup, login, recuperar, restablecer, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, caudal_config: caudalConfig, jornada, respaldo_config: respaldoConfig, respaldo_ahora: respaldoAhora };
+// ---------------------------------------------------------------- fotos de regalo (conductor/fotógrafo)
+const baseUrl = req => process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`;
+const comoFallo = e => (e && e.estado ? new Fallo(e.estado, e.message) : e);
+async function album({ q, yo, query, req }) {
+  try { const t = await bajadaDeTurno(q, yo, query.turno); return await detalleAlbum(q, t, baseUrl(req)); } catch (e) { throw comoFallo(e); }
+}
+async function albumBorrar({ q, yo, b, req }) {
+  try { const t = await bajadaDeTurno(q, yo, b.turno_id); await borrarFoto(q, yo, t, b.foto_id); return await detalleAlbum(q, t, baseUrl(req)); } catch (e) { throw comoFallo(e); }
+}
+async function albumEnviar({ q, yo, b, req }) {
+  try {
+    const t = await bajadaDeTurno(q, yo, b.turno_id);
+    const r = await enviarAlbum(q, yo, t, baseUrl(req), { conTope });
+    await notificar(q, 'admins', { tipo: 'fotos', titulo: `${yo.nombre} envió las fotos de regalo`, cuerpo: `${t.horario} · ${r.destinatarios} ${r.destinatarios === 1 ? 'pasajero' : 'pasajeros'}`, ruta: 'armar:' + t.fecha, ref: t.bajada_id });
+    return { ...r, album: await detalleAlbum(q, t, baseUrl(req)) };
+  } catch (e) { throw comoFallo(e); }
+}
+
+const GET = { album, caudal, instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave, respaldos, exportar };
+const POST = { setup, login, recuperar, restablecer, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, caudal_config: caudalConfig, jornada, respaldo_config: respaldoConfig, respaldo_ahora: respaldoAhora, album_borrar: albumBorrar, album_enviar: albumEnviar };
 const PUBLICAS = new Set(['instalado', 'setup', 'login', 'recuperar', 'restablecer']);
 
 export default async function handler(req, res) {
   if (cors(req, res)) return;
   try {
-    await ensureApp();
+    await ensureApp(); await ensureFotos();
     const q = db();
     const esGet = req.method === 'GET';
     if (!esGet && req.method !== 'POST') return res.status(405).json({ error: 'método no permitido' });

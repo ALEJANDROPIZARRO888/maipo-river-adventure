@@ -1,17 +1,24 @@
 import { db } from './_lib.js';
 import { respaldoSemanal } from './_respaldo.js';
+import { ensureFotos, limpiarAlbumes } from './_fotos.js';
+import { ensureApp } from './_auth.js';
 
-// Ruta del Vercel Cron (vercel.json, lunes 04:00 de Chile): copia semanal de la base al Google Drive del dueño.
-// Si CRON_SECRET está configurada en Vercel, solo el cron puede llamarla. Aunque no lo esté, no hace nada si ya hay
-// un respaldo de menos de 6 días, así que llamarla de más no llena el Drive.
+// Ruta del Vercel Cron (vercel.json, todos los días 04:00 de Chile):
+//  1. Borra las fotos de regalo de álbumes vencidos (30 días).
+//  2. Copia semanal de la base al Google Drive del dueño (solo si el último respaldo bueno tiene más de 6 días).
+// Si CRON_SECRET está configurada en Vercel, solo el cron puede llamarla. Aunque no lo esté, llamarla de más no hace daño:
+// no hay nada que borrar y el respaldo se salta si es reciente.
 export default async function handler(req, res) {
   const secreto = process.env.CRON_SECRET;
   if (secreto && req.headers.authorization !== 'Bearer ' + secreto) return res.status(401).json({ error: 'no autorizado' });
+  const q = db(), out = {};
+  try { await ensureApp(); await ensureFotos(); out.fotos = await limpiarAlbumes(q); }
+  catch (e) { console.error('limpieza de fotos', e && e.message); out.fotos = { error: e.message }; }
   try {
-    const r = await respaldoSemanal(db());
-    return res.status(200).json({ ok: r.ok, omitido: r.omitido || null, filas: r.filas || null });
+    const r = await respaldoSemanal(q);
+    return res.status(200).json({ ok: r.ok, omitido: r.omitido || null, filas: r.filas || null, fotos: out.fotos });
   } catch (e) {
     console.error('respaldo semanal', e && e.message);
-    return res.status(500).json({ ok: false, error: e.message });
+    return res.status(500).json({ ok: false, error: e.message, fotos: out.fotos });
   }
 }

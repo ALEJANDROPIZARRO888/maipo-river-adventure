@@ -102,3 +102,9 @@ details > summary { cursor:pointer; min-height:44px; display:flex; align-items:c
 .nivel-bajo { border-color:var(--accent); } .nivel-normal { color:var(--ok); border-color:var(--ok); }
 .nivel-alto { color:var(--warn); border-color:var(--warn); } .nivel-critico { color:#fff; background:var(--bad); border-color:var(--bad); }
 @media (max-width:380px) { .grid3 { grid-template-columns:1fr; } .caudal .cifra { font-size:34px; } }
+
+/* Fotos de regalo */
+.miniaturas { display:grid; grid-template-columns:repeat(auto-fill,minmax(72px,1fr)); gap:6px; margin:10px 0; }
+.mini { position:relative; aspect-ratio:1; background:#e2e4e7; overflow:hidden; } .mini img { width:100%; height:100%; object-fit:cover; display:block; }
+.mini .x { position:absolute; top:2px; right:2px; min-height:28px; width:28px; padding:0; background:rgba(29,45,61,.8); font:700 16px Barlow; }
+.correo-prev { border:1px solid var(--line); background:#fff; padding:10px 12px; margin-top:12px; font-size:14px; } .correo-prev p { margin:6px 0; }

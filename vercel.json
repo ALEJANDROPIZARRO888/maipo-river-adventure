@@ -68,12 +68,30 @@
           "value": "no-store"
         }
       ]
+    },
+    {
+      "source": "/fotos",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/fotos/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
     }
   ],
   "crons": [
     {
       "path": "/api/respaldo",
-      "schedule": "0 7 * * 1"
+      "schedule": "0 7 * * *"
     }
   ],
   "functions": {
@@ -82,6 +100,9 @@
     },
     "api/respaldo.js": {
       "maxDuration": 60
+    },
+    "api/fotos.js": {
+      "maxDuration": 30
     }
   }
 }

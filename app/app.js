@@ -178,7 +178,12 @@ async function cargarCaudal(forzar) {
 async function cargarVista() {
   const v = S.vista, d = S.d;
   if (v === 'inicio') cargarCaudal().then(() => { if (S.vista === 'inicio' && !editando()) render(); });
-  if (v.startsWith('turno:')) { d.turno = await get('turno', { id: v.slice(6) }); return; }
+  if (v.startsWith('turno:')) {
+    d.turno = await get('turno', { id: v.slice(6) });
+    const tt = d.turno.turno;
+    d.album = tt.funcion === 'conductor' && ['aceptado', 'cerrado', 'pagado'].includes(tt.estado) ? await get('album', { turno: tt.id }) : null;
+    return;
+  }
   if (v === 'perfil') return;
   if (admin()) {
     if (v === 'inicio') { [d.dia, d.avisos] = await Promise.all([get('dia', { fecha: S.hoy }), get('avisos')]); }
@@ -619,7 +624,7 @@ function vTurno() {
     <h1>${esc(t.horario)} · ${esc(t.etiqueta)}</h1><div class="muted">${esc(fdate(t.fecha))} · ${esc(t.tramoEtiqueta || 'Tramo por confirmar')} · ${esc(t.funcionNombre)} · <b>${clp(t.tarifa)}</b></div>${errBox()}`;
   if (t.estado === 'asignado') return cab + solicitudHero({ ...t, etiqueta: t.etiqueta });
   if (t.estado === 'rechazado') return cab + '<div class="info">Rechazaste esta bajada. El administrador ya fue avisado.</div>';
-  if (d.datosOcultos) return cab + `<div class="card acento"><b>Bajada cerrada</b><div>${plural(t.pax_finales ?? 0, 'pasajero', 'pasajeros')} · ${clp(t.tarifa)} ${t.estado === 'pagado' ? '· pagado' : 'a pagar'}</div></div><div class="info small">Por privacidad, los datos de los pasajeros ya no están disponibles para una bajada cerrada hace varios días.</div>`;
+  if (d.datosOcultos) return cab + bloqueAlbum(t) + `<div class="card acento"><b>Bajada cerrada</b><div>${plural(t.pax_finales ?? 0, 'pasajero', 'pasajeros')} · ${clp(t.tarifa)} ${t.estado === 'pagado' ? '· pagado' : 'a pagar'}</div></div><div class="info small">Por privacidad, los datos de los pasajeros ya no están disponibles para una bajada cerrada hace varios días.</div>`;
   const equipo = `<h2>Equipo de la bajada</h2><div class="muted">${d.equipo.map(e => `${esc(e.nombre)} — ${esc(FN_C[e.funcion])} ${esc(e.etiqueta)}`).join('<br>') || 'Aún sin equipo confirmado.'}</div>`;
   const checklist = `<h2>Checklist</h2><div class="card">${CHECK[t.funcion].map((x, i) => `<label style="display:flex;gap:10px;align-items:center;margin:6px 0;text-transform:none;letter-spacing:0;font:500 15px Barlow"><input type="checkbox" data-c="ck" data-id="${t.id}" data-i="${i}" style="min-height:auto;width:22px;height:22px"${ck.includes(i) ? ' checked' : ''}${cerrado ? ' disabled' : ''}> ${esc(x)}</label>`).join('')}</div>`;
   let cuerpo = '';
@@ -633,8 +638,7 @@ function vTurno() {
       <div>${b.pax ? plural(b.pax, 'pasajero', 'pasajeros') : 'Sin distribuir todavía'} · ${b.medicos ? plural(b.medicos, 'condición médica', 'condiciones médicas') : 'sin condiciones médicas'} · ${b.menores ? plural(b.menores, 'menor a bordo', 'menores a bordo') : 'sin menores'}</div></div>`).join('') : '<p class="muted">Sin distribuir todavía · el administrador aún no reparte esta bajada.</p>'}`;
   } else {
     const m = d.manifiesto || [];
-    cuerpo = `<h2>Manifiesto de traslado · ${m.length}</h2>${m.length ? m.map(f => `<div class="pax"><b>${esc(f.nombre)}</b> <span class="tag">${esc(f.bote || 'sin balsa')} · ${esc(f.idioma || '')}${f.menor ? ' · MENOR' : ''}${f.sabe_nadar === false ? ' · NO SABE NADAR' : ''}</span>${f.medico ? `<div class="muted small">${esc(f.medico)}</div>` : ''}</div>`).join('') : '<p class="muted">Aún no hay fichas para esta bajada.</p>'}
-      <div class="info small">Las fotos de regalo llegan en la próxima versión.</div>`;
+    cuerpo = `<h2>Manifiesto de traslado · ${m.length}</h2>${m.length ? m.map(f => `<div class="pax"><b>${esc(f.nombre)}</b> <span class="tag">${esc(f.bote || 'sin balsa')} · ${esc(f.idioma || '')}${f.menor ? ' · MENOR' : ''}${f.sabe_nadar === false ? ' · NO SABE NADAR' : ''}</span>${f.medico ? `<div class="muted small">${esc(f.medico)}</div>` : ''}</div>`).join('') : '<p class="muted">Aún no hay fichas para esta bajada.</p>'}`;
   }
   let cierre = '';
   if (cerrado) cierre = `<div class="card acento"><b>Bajada cerrada</b><div>${plural(t.pax_finales ?? 0, 'pasajero', 'pasajeros')} · ${clp(t.tarifa)} ${t.estado === 'pagado' ? '· pagado' : 'a pagar'}</div></div>`;
@@ -644,7 +648,75 @@ function vTurno() {
       <input id="c-pax" name="pax" type="number" min="0" max="60" value="${def ?? 0}" inputmode="numeric" required><label for="c-inc">Incidentes (opcional)</label><textarea id="c-inc" name="incidentes" maxlength="1000" placeholder="Sin novedades"></textarea>
       <div class="row"><button class="ok grande" type="submit">Cerrar y sumar al pago</button></div></form>`;
   }
-  return cab + checklist + cuerpo + equipo + cierre;
+  return cab + checklist + cuerpo + (t.funcion === 'conductor' && cerrado ? bloqueAlbum(t) : '') + equipo + cierre + (t.funcion === 'conductor' && !cerrado ? bloqueAlbum(t) : '');
+}
+
+// ---- Fotos de regalo. El conductor/fotógrafo sube y envía; guía y kayak solo ven el estado.
+function estadoAlbum(a) {
+  if (!a || !a.total) return 'Sin fotos todavía · las sube el conductor/fotógrafo';
+  return `${plural(a.total, 'foto subida', 'fotos subidas')} por el conductor/fotógrafo · ${a.enviado ? 'enviadas a los pasajeros' : 'aún sin enviar'}`;
+}
+function bloqueAlbum(t) {
+  if (t.funcion !== 'conductor') { const a = S.d.turno && S.d.turno.album; return `<h2>Fotos de regalo</h2><div class="muted small">${esc(estadoAlbum(a))}</div>`; }
+  const a = S.d.album; if (!a) return '';
+  const sub = S.subida, enviado = !!a.enviado_en;
+  const motivo = !a.total ? 'Sube al menos una foto.' : !a.destinatarios ? 'Ningún pasajero de esta salida dejó su correo.' : '';
+  return `<h2 id="album">Fotos de regalo</h2>
+    <div class="card${S.pedirFotos && !a.total ? ' acento' : ''}">
+      ${S.pedirFotos && !a.total ? '<div><b>¿Subes las fotos del día?</b> Son gratis para los pasajeros.</div>' : ''}
+      <div class="head"><b>${plural(a.total, 'foto cargada', 'fotos cargadas')}</b><span class="tag">máx. ${a.max}</span></div>
+      ${sub ? `<div id="subida" role="status"><div class="small"><span id="subida-txt">Subiendo ${sub.hechas + 1} de ${sub.total}…</span></div><div class="bar"><i id="subida-bar" style="width:${sub.pct}%"></i></div></div>` : ''}
+      ${a.fotos.length ? `<div class="miniaturas">${a.fotos.map(f => `<div class="mini"><img src="${esc(f.url)}" alt="" loading="lazy">${sub ? '' : `<button class="x" data-a="borrarFoto" data-id="${f.id}" aria-label="Quitar foto">×</button>`}</div>`).join('')}</div>` : ''}
+      <input type="file" id="fotos-in" data-tid="${t.id}" accept="image/*" multiple hidden>
+      <div class="row"><button class="${a.total ? 'ghost' : 'grande'}" data-a="elegirFotos"${sub || a.borrado ? ' disabled' : ''}>${a.total ? 'Agregar más fotos' : 'Subir fotos del día'}</button>${S.pedirFotos && !a.total ? '<button class="ghost" data-a="fotosLuego">Más tarde</button>' : ''}</div>
+      ${enviado ? `<div class="info small" style="margin-top:10px"><b>✓ Enviadas a ${plural(a.enviado_a, 'pasajero', 'pasajeros')}</b> · ${esc(fechaHoraCorta(a.enviado_en))}<br>Disponibles hasta el ${esc(fechaHoraCorta(a.vence))}<br>Si agregas fotos, aparecen en el mismo enlace.
+          <div class="row"><a class="tag" href="${esc(a.url)}" target="_blank" rel="noopener">Ver el álbum ›</a><button class="ghost" data-a="copiar" data-t="${esc(a.url)}">Copiar enlace</button></div></div>`
+      : `<div class="correo-prev"><div class="muted small">Vista previa del correo · Para: ${plural(a.destinatarios, 'pasajero', 'pasajeros')} de esta salida (cada uno lo recibe por separado)</div>
+          <div><b>Asunto:</b> ${esc(a.correo.asunto)}</div>${a.correo.lineas.map(l => `<p>${esc(l)}</p>`).join('')}</div>
+        <div class="row"><button class="ok grande" data-a="enviarAlbum" data-tid="${t.id}"${motivo || sub ? ' disabled' : ''}>Confirmar y enviar${a.destinatarios ? ' a ' + plural(a.destinatarios, 'pasajero', 'pasajeros') : ''}</button></div>
+        ${motivo ? `<div class="muted small">${esc(motivo)}</div>` : '<div class="muted small">Sin marca de agua. Descarga disponible 30 días.</div>'}`}
+    </div>`;
+}
+const fechaHoraCorta = v => v ? new Date(v).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' }) : '';
+// Reduce la foto en el teléfono (lado mayor 1600 px, JPG) para subir rápido con poca señal y no llenar el almacenamiento.
+async function reducirFoto(file) {
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(bmp, 0, 0, w, h); bmp.close && bmp.close();
+    const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82)); if (b) return b;
+  } catch {}
+  return file; // si el navegador no puede leerla, se intenta subir tal cual (el servidor revisa tipo y tamaño)
+}
+function subirUna(tid, blob, onPct) {
+  return new Promise((ok, ko) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/fotos?turno=' + encodeURIComponent(tid));
+    x.setRequestHeader('Authorization', 'Bearer ' + S.token); x.setRequestHeader('Content-Type', 'application/octet-stream');
+    x.upload.onprogress = e => { if (e.lengthComputable) onPct(e.loaded / e.total); };
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch {} x.status === 200 ? ok(j) : ko(Object.assign(new Error(j.error || 'No se pudo subir la foto.'), { estado: x.status })); };
+    x.onerror = () => ko(Object.assign(new Error('Sin conexión: la foto no se subió.'), { sinRed: true }));
+    x.send(blob);
+  });
+}
+async function subirFotos(tid, files) {
+  files = [...files].filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/i.test(f.name));
+  if (!files.length) return;
+  S.subida = { hechas: 0, total: files.length, pct: 0 }; S.pedirFotos = false; S.error = ''; render();
+  const fallas = [];
+  for (const f of files) {
+    const marca = () => { const b = $('#subida-bar'), tx = $('#subida-txt'); if (b) b.style.width = S.subida.pct + '%'; if (tx) tx.textContent = `Subiendo ${Math.min(S.subida.hechas + 1, S.subida.total)} de ${S.subida.total}…`; };
+    try {
+      const blob = await reducirFoto(f);
+      await subirUna(tid, blob, p => { S.subida.pct = Math.round((S.subida.hechas + p) / S.subida.total * 100); marca(); });
+    } catch (e) { fallas.push(e.message); if (e.estado === 409 || e.estado === 503) break; }
+    S.subida.hechas++; S.subida.pct = Math.round(S.subida.hechas / S.subida.total * 100); marca();
+  }
+  S.subida = null;
+  try { S.d.album = await get('album', { turno: tid }); } catch {}
+  if (fallas.length) S.error = `${plural(fallas.length, 'foto no se subió', 'fotos no se subieron')}: ${[...new Set(fallas)].join(' ')}`;
+  else aviso('Fotos subidas', `${plural(files.length, 'foto lista', 'fotos listas')}. Revisa la vista previa y envíalas.`);
+  render();
 }
 
 // ---- Perfil
@@ -772,6 +844,18 @@ const A = {
   olvide: () => { S.recuperar = 'pedir'; S.error = ''; render(); },
   volverLogin: () => { S.recuperar = ''; S.error = ''; history.replaceState(null, '', location.pathname); render(); },
   leidoTodos: () => ejecutar(() => post('leido', { todos: true })),
+  elegirFotos: () => { const i = $('#fotos-in'); if (i) i.click(); },
+  fotosLuego: () => { S.pedirFotos = false; render(); },
+  borrarFoto: async el => {
+    if (!(await dialogo({ titulo: '¿Quitar esta foto?', si: 'Quitar', no: 'Volver' }))) return;
+    S.d.album = await post('album_borrar', { turno_id: S.d.turno.turno.id, foto_id: +el.dataset.id }); render();
+  },
+  enviarAlbum: async el => {
+    const a = S.d.album;
+    if (!(await dialogo({ titulo: `¿Enviar las fotos a ${plural(a.destinatarios, 'pasajero', 'pasajeros')}?`, texto: 'Cada pasajero de la salida recibe el correo con el enlace. Se envía una sola vez.', si: 'Enviar', no: 'Volver' }))) return;
+    const r = await post('album_enviar', { turno_id: +el.dataset.tid });
+    S.d.album = r.album; aviso('Fotos enviadas', `${plural(r.enviados, 'correo enviado', 'correos enviados')} de ${r.destinatarios}.`); render();
+  },
   exportarZip: async () => {
     const r = await get('exportar'), dia = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
     bajar(zip(Object.entries(r.tablas).map(([k, t]) => ({ nombre: `${k}.csv`, texto: aCSV(t) }))), `maipo-river-respaldo-${dia}.zip`); aviso('Descarga lista');
@@ -858,7 +942,7 @@ const A = {
   }
 };
 // Acciones que abren cuadros o piden permisos del navegador no deben quedar bloqueadas por el "ocupado".
-const LIBRES = new Set(['olvide', 'volverLogin', 'ir', 'armarDia', 'dia', 'periodo', 'copiar', 'cerrarClave', 'cerrarTip', 'ahoraNo', 'activarAvisos', 'abrirAviso', 'salir']);
+const LIBRES = new Set(['elegirFotos', 'fotosLuego', 'olvide', 'volverLogin', 'ir', 'armarDia', 'dia', 'periodo', 'copiar', 'cerrarClave', 'cerrarTip', 'ahoraNo', 'activarAvisos', 'abrirAviso', 'salir']);
 document.addEventListener('click', e => {
   const toast = e.target.closest('#toast[data-ruta]'); if (toast) { $('#toast').hidden = true; irRuta(toast.dataset.ruta); return; }
   const el = e.target.closest('[data-a]'); if (!el || !A[el.dataset.a]) return;
@@ -917,11 +1001,17 @@ document.addEventListener('submit', e => {
       }
       if (k === 'cerrar') {
         if (!(await dialogo({ titulo: '¿Cerrar la bajada?', texto: `${plural(+d.pax, 'pasajero', 'pasajeros')}. Después de cerrar cuenta para tu pago y no se puede editar.`, si: 'Cerrar', no: 'Volver' }))) return;
-        await post('cerrar', { turno_id: +f.dataset.id, pax: +d.pax, incidentes: d.incidentes }); aviso('Bajada cerrada', 'Sumada a tu pago.'); await refrescar(true);
+        await post('cerrar', { turno_id: +f.dataset.id, pax: +d.pax, incidentes: d.incidentes });
+        const conductor = S.d.turno && S.d.turno.turno.funcion === 'conductor';
+        aviso(conductor ? 'Traslado cerrado' : 'Bajada cerrada', 'Sumado a tu pago.');
+        if (conductor) S.pedirFotos = true;
+        await refrescar(true);
+        if (conductor) { const el = $('#album'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }
       }
     } catch (err) { S.error = errorTxt(err); render(); }
   });
 });
+document.addEventListener('change', e => { if (e.target.id === 'fotos-in' && e.target.files.length) subirFotos(e.target.dataset.tid, e.target.files); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pulso(); limpiarBandeja(); } });
 document.addEventListener('focusout', () => { if (pendiente) { pendiente = false; setTimeout(() => { if (!editando()) refrescar(true); }, 50); } });
 window.addEventListener('online', pulso);

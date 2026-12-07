@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Tus fotos del Maipo — Maipo River Adventure</title>
+<link rel="icon" href="/favicon.ico">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#f2f2f3; --text:#1d1f20; --accent:#5980a6; --a700:#416180; --a900:#1d2d3d; --line:rgba(29,31,32,.16); --muted:rgba(29,31,32,.62); }
+  * { box-sizing:border-box; border-radius:0; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 16px/1.55 Barlow,system-ui,sans-serif; }
+  h1 { font-family:'Barlow Condensed',system-ui,sans-serif; font-weight:600; line-height:1.05; margin:0; font-size:clamp(32px,7vw,46px); }
+  a { color:var(--a700); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .wrap { max-width:1000px; margin:0 auto; padding:24px 16px 60px; }
+  .top { display:flex; gap:14px; align-items:center; padding-bottom:16px; border-bottom:1px solid var(--line); margin-bottom:18px; }
+  .logo { width:56px; height:56px; background:var(--a900); display:grid; place-items:center; flex:none; } .logo img { width:44px; }
+  .kicker { font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--a700); }
+  .sub { color:var(--muted); font-size:14px; }
+  .acciones { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:14px 0 18px; }
+  .btn { font:600 15px 'Barlow Condensed'; text-transform:uppercase; letter-spacing:.06em; min-height:46px; padding:0 18px; border:0; background:var(--accent); color:#fff; cursor:pointer; display:inline-flex; align-items:center; text-decoration:none; }
+  .btn.ghost { background:none; color:var(--a900); border:1px solid var(--line); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
+  .ph { position:relative; aspect-ratio:1; background:#e2e4e7; overflow:hidden; border:0; padding:0; cursor:zoom-in; }
+  .ph img { width:100%; height:100%; object-fit:cover; display:block; }
+  .msg { padding:40px 0; font-size:18px; }
+  .ver { position:fixed; inset:0; background:#0f161e; display:flex; flex-direction:column; z-index:5; }
+  .ver[hidden] { display:none; }
+  .ver img { flex:1; min-height:0; object-fit:contain; width:100%; }
+  .ver .barra { display:flex; gap:8px; justify-content:space-between; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); flex-wrap:wrap; }
+  .ver .btn.ghost { color:#fff; border-color:rgba(255,255,255,.35); }
+  .pie { margin-top:28px; font-size:14px; color:var(--muted); border-top:1px solid var(--line); padding-top:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><div class="logo"><img src="/logo.png" alt="Maipo River Adventure"></div>
+    <div><div class="kicker">Maipo River Adventure · de regalo</div><h1>Tus fotos del Maipo</h1><div class="sub" id="detalle">Cargando…</div></div></div>
+  <div id="cuerpo"></div>
+  <p class="pie">Te enviamos las fotos con mucho cariño, son nuestro regalo. ¡Te esperamos de vuelta en el río! · <a href="/">maiporiveradventure.cl</a></p>
+</div>
+<div class="ver" id="ver" hidden role="dialog" aria-label="Foto"><img id="ver-img" alt="">
+  <div class="barra"><button class="btn ghost" id="ant" aria-label="Foto anterior">‹</button><a class="btn" id="ver-bajar" href="#">Descargar</a><button class="btn ghost" id="cerrar">Cerrar</button><button class="btn ghost" id="sig" aria-label="Foto siguiente">›</button></div></div>
+<script>
+{
+  const $ = s => document.querySelector(s);
+  const tk = new URLSearchParams(location.search).get('a') || '';
+  const bajar = u => u + (u.includes('?') ? '&' : '?') + 'download=1';
+  let fotos = [], i = 0;
+  const TRAMOS = { san_alfonso_melocoton: 'San Alfonso — Melocotón', melocoton_san_jose: 'Melocotón — San José', seccion_completa: 'Sección completa' };
+  function abrir(n) { i = (n + fotos.length) % fotos.length; $('#ver-img').src = fotos[i].url; $('#ver-bajar').href = bajar(fotos[i].url); $('#ver').hidden = false; }
+  $('#cerrar').onclick = () => { $('#ver').hidden = true; };
+  $('#ant').onclick = () => abrir(i - 1); $('#sig').onclick = () => abrir(i + 1);
+  document.addEventListener('keydown', e => { if ($('#ver').hidden) return; if (e.key === 'Escape') $('#ver').hidden = true; if (e.key === 'ArrowLeft') abrir(i - 1); if (e.key === 'ArrowRight') abrir(i + 1); });
+  async function todas(btn) {
+    // Una descarga por foto, con una pausa corta para que el navegador no las bloquee.
+    btn.disabled = true;
+    for (let k = 0; k < fotos.length; k++) {
+      btn.textContent = `Descargando ${k + 1} de ${fotos.length}…`;
+      const a = document.createElement('a'); a.href = bajar(fotos[k].url); a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+      await new Promise(r => setTimeout(r, 700));
+    }
+    btn.textContent = 'Descargar todas'; btn.disabled = false;
+  }
+  fetch('/api/fotos?a=' + encodeURIComponent(tk)).then(async r => {
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $('#detalle').textContent = ''; $('#cuerpo').innerHTML = '<p class="msg"></p>'; $('#cuerpo .msg').textContent = r.status === 410 ? 'Este álbum ya venció (las fotos se guardan 30 días). Si las necesitas, escríbenos a maiporiveradventure@gmail.com.' : 'No encontramos este álbum. Revisa que el enlace esté completo.'; return; }
+    fotos = j.fotos;
+    const vence = new Date(j.vence).toLocaleDateString('es-CL', { day: 'numeric', month: 'long', timeZone: 'America/Santiago' });
+    $('#detalle').textContent = `${j.fechaTexto} · ${j.horario}${TRAMOS[j.tramo] ? ' · ' + TRAMOS[j.tramo] : ''} · ${fotos.length} ${fotos.length === 1 ? 'foto' : 'fotos'} · disponibles hasta el ${vence}`;
+    $('#cuerpo').innerHTML = `<div class="acciones"><button class="btn" id="todas">Descargar todas</button><span class="sub">o toca una foto para verla en grande</span></div><div class="grid" id="grid"></div>`;
+    $('#grid').innerHTML = fotos.map((f, n) => `<button class="ph" data-n="${n}" aria-label="Ver foto ${n + 1}"><img loading="lazy" alt="" src=""></button>`).join('');
+    document.querySelectorAll('#grid img').forEach((im, n) => { im.src = fotos[n].url; });
+    $('#grid').onclick = e => { const b = e.target.closest('.ph'); if (b) abrir(+b.dataset.n); };
+    $('#todas').onclick = e => todas(e.currentTarget);
+  }).catch(() => { $('#detalle').textContent = 'No se pudo cargar. Revisa tu conexión e inténtalo de nuevo.'; });
+}
+</script>
+</body>
+</html>

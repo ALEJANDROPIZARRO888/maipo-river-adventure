@@ -31,18 +31,34 @@ export function balsasNecesarias(balsas, ocupadas, personas) {
   return nec;
 }
 
-// Reparte fichas en balsas. Prioridad: no separar grupos (misma reserva) -> equilibrar la carga -> juntar idioma
+// Nombre de grupo comparable: sin tildes, mayúsculas, puntuación ni espacios de más ("Panadería Carlitos" = "panaderia  carlitos.").
+export function claveGrupo(g) {
+  const k = String(g || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9ñ]+/g, ' ').trim();
+  return k.length >= 2 ? k : null;
+}
+// Agrupa fichas que van juntas: misma reserva o mismo nombre de grupo/empresa (unión de ambos).
+export function gruposDeFichas(fichas) {
+  const padre = new Map(), raiz = x => { while (padre.get(x) !== x) { padre.set(x, padre.get(padre.get(x))); x = padre.get(x); } return x; };
+  const unir = (a, b) => { const ra = raiz(a), rb = raiz(b); if (ra !== rb) padre.set(ra, rb); };
+  const por = new Map();
+  for (const f of fichas) {
+    padre.set(f.id, f.id);
+    for (const k of [f.reserva_id != null ? 'r' + f.reserva_id : null, claveGrupo(f.grupo) ? 'g' + claveGrupo(f.grupo) : null]) {
+      if (!k) continue;
+      if (por.has(k)) unir(f.id, por.get(k)); else por.set(k, f.id);
+    }
+  }
+  const out = new Map();
+  for (const f of fichas) { const r = raiz(f.id); if (!out.has(r)) out.set(r, []); out.get(r).push(f); }
+  return [...out.values()];
+}
+
+// Reparte fichas en balsas. Prioridad: no separar grupos (misma reserva o mismo grupo/empresa) -> equilibrar la carga -> juntar idioma
 // -> máximo una condición médica por balsa -> respetar capacidad. Si un grupo no cabe entero, se divide antes que pasarse.
 // Devuelve { asignacion: { fichaId: boteId }, sobran: [fichaId] }.
 export function distribuirFichas(balsas, fichas) {
   const bins = balsas.map(b => ({ id: b.id, cap: b.capacidad, pax: [], med: 0, langs: new Set() }));
-  const grupos = new Map();
-  for (const f of fichas) {
-    const k = f.reserva_id ?? 'f' + f.id;
-    if (!grupos.has(k)) grupos.set(k, []);
-    grupos.get(k).push(f);
-  }
-  const lista = [...grupos.values()].sort((a, b) => b.length - a.length || idiomaDe(a[0]).localeCompare(idiomaDe(b[0])));
+  const lista = gruposDeFichas(fichas).sort((a, b) => b.length - a.length || idiomaDe(a[0]).localeCompare(idiomaDe(b[0])));
   const asignacion = {}, sobran = [];
   for (const g of lista) {
     let resto = g.slice();

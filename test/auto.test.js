@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tarifa, distribuirFichas, elegirPersonal, choque, puestosDe, resumenPago, tieneCondicion, balsasNecesarias } from '../api/_auto.js';
+import { claveGrupo, gruposDeFichas, tarifa, distribuirFichas, elegirPersonal, choque, puestosDe, resumenPago, tieneCondicion, balsasNecesarias } from '../api/_auto.js';
 
 const balsas = [{ id: 1, capacidad: 8 }, { id: 2, capacidad: 6 }];
 const ficha = (id, reserva_id, extra = {}) => ({ id, reserva_id, idioma: 'ES', medico: 'ninguna', ...extra });
@@ -143,4 +143,29 @@ test('resumenPago: solo cuentan cerradas y pagadas; el estimado va aparte', () =
   ]);
   assert.equal(r.pagar, 55000); assert.equal(r.estimado, 70000); assert.equal(r.cerradas, 2);
   assert.deepEqual(r.porFuncion, { guia: 1, seguridad: 0, conductor: 1 });
+});
+
+test('grupo/empresa: mismo nombre escrito distinto junta fichas sin reserva y se une con su reserva', () => {
+  assert.equal(claveGrupo('Panadería  Carlitos.'), claveGrupo('panaderia carlitos'));
+  assert.equal(claveGrupo(' '), null); assert.equal(claveGrupo('x'), null);
+  const fs = [ficha(1, null, { grupo: 'Panadería Carlitos' }), ficha(2, null, { grupo: 'panaderia carlitos' }), ficha(3, 50, { grupo: 'PANADERÍA CARLITOS' }),
+    ficha(4, 50), ficha(5, null), ficha(6, null, { grupo: 'Otro' })];
+  const gs = gruposDeFichas(fs).map(g => g.map(f => f.id).sort()).sort((a, b) => b.length - a.length);
+  assert.deepEqual(gs, [[1, 2, 3, 4], [5], [6]], 'la 4 entra por compartir reserva con la 3');
+});
+
+test('distribuirFichas deja en la misma balsa a un grupo de empresa que cabe, aunque vengan sin reserva', () => {
+  const fs = [1, 2, 3, 4, 5].map(i => ficha(i, null, { grupo: 'Panadería Carlitos' }))
+    .concat([6, 7, 8, 9, 10, 11].map(i => ficha(i, 90 + i)));
+  const { asignacion, sobran } = distribuirFichas(balsas, fs);
+  assert.equal(sobran.length, 0);
+  assert.equal(new Set([1, 2, 3, 4, 5].map(i => asignacion[i])).size, 1);
+});
+
+test('si el grupo no cabe en una balsa se divide antes que pasarse de capacidad', () => {
+  const fs = Array.from({ length: 10 }, (_, i) => ficha(i + 1, null, { grupo: 'Colegio' }));
+  const { asignacion, sobran } = distribuirFichas(balsas, fs);
+  assert.equal(sobran.length, 0);
+  const por = {}; for (const id in asignacion) por[asignacion[id]] = (por[asignacion[id]] || 0) + 1;
+  assert.ok(por[1] <= 8 && por[2] <= 6);
 });

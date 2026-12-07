@@ -63,6 +63,9 @@ export function ensureSchema() {
     await q`alter table fichas add column if not exists uso_imagen boolean`;
     await q`alter table fichas add column if not exists consent_texto text`;
     await q`alter table fichas add column if not exists idioma_ficha text`;
+    // Grupo o empresa con que viene (ej. "Panadería Carlitos") y acompañantes: el reparto intenta dejarlos en la misma balsa.
+    await q`alter table fichas add column if not exists grupo text`;
+    await q`alter table fichas add column if not exists acompanantes text`;
   })());
 }
 

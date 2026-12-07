@@ -500,7 +500,7 @@ function selPersonal(s, p) {
 }
 function filaFicha(f, s) {
   const tags = [f.menor ? 'MENOR' : '', f.sabe_nadar === false ? 'NO SABE NADAR' : '', conCondicion(f.medico) ? 'MÉDICO' : ''].filter(Boolean).join(' · ');
-  return `<div class="pax row between" style="margin:0"><span><b>${esc(f.nombre)}</b> <span class="muted small">${f.edad ?? '?'} años · ${esc(f.idioma || '')}</span>${tags ? ` <span class="tag">${tags}</span>` : ''}${conCondicion(f.medico) ? `<br><span class="muted small">${esc(f.medico)}</span>` : ''}</span>
+  return `<div class="pax row between" style="margin:0"><span><b>${esc(f.nombre)}</b> <span class="muted small">${f.edad ?? '?'} años · ${esc(f.idioma || '')}</span>${f.grupo ? ` <span class="tag grupo">${esc(f.grupo)}</span>` : ''}${tags ? ` <span class="tag">${tags}</span>` : ''}${conCondicion(f.medico) ? `<br><span class="muted small">${esc(f.medico)}</span>` : ''}</span>
     <select data-c="bote" data-fid="${f.id}" aria-label="Balsa de ${esc(f.nombre)}"><option value="">Sin balsa</option>${s.botes.map(b => `<option value="${b.id}"${f.bote_id === b.id ? ' selected' : ''}>${esc(b.nombre)} (${b.fichas.length}/${b.capacidad})</option>`).join('')}</select></div>`;
 }
 // Qué falta para poder avisar al equipo, en tres pasos que se entienden de un vistazo.
@@ -693,7 +693,7 @@ function vTurno() {
   let cuerpo = '';
   if (t.funcion === 'guia') {
     const ps = d.pasajeros || [], pres = ps.filter(f => f.presente).length;
-    cuerpo = `<h2>Mis pasajeros · llegaron ${pres} de ${ps.length}</h2>${ps.length ? ps.map(f => `<details class="pax" data-k="pax-${f.id}"${abierto('pax-' + f.id, false) ? ' open' : ''}><summary><input type="checkbox" data-c="checkin" data-fid="${f.id}" style="min-height:auto;width:24px;height:24px;margin-right:8px"${f.presente ? ' checked' : ''}${cerrado ? ' disabled' : ''} aria-label="Llegó ${esc(f.nombre)}"><span><b>${esc(f.nombre)}</b> <span class="muted small">${f.edad ?? '?'} años · ${esc(f.idioma || '')}</span><br><span class="tag">${chipsPax(f) || 'sin condiciones médicas'}</span></span></summary>
+    cuerpo = `<h2>Mis pasajeros · llegaron ${pres} de ${ps.length}</h2>${ps.length ? ps.map(f => `<details class="pax" data-k="pax-${f.id}"${abierto('pax-' + f.id, false) ? ' open' : ''}><summary><input type="checkbox" data-c="checkin" data-fid="${f.id}" style="min-height:auto;width:24px;height:24px;margin-right:8px"${f.presente ? ' checked' : ''}${cerrado ? ' disabled' : ''} aria-label="Llegó ${esc(f.nombre)}"><span><b>${esc(f.nombre)}</b>${f.grupo ? ` <span class="tag grupo">${esc(f.grupo)}</span>` : ''} <span class="muted small">${f.edad ?? '?'} años · ${esc(f.idioma || '')}</span><br><span class="tag">${chipsPax(f) || 'sin condiciones médicas'}</span></span></summary>
       <div class="small" style="padding:4px 0 8px 32px"><div><b>Emergencia:</b> ${esc(f.emergencia_nombre || '-')}</div><div><b>Médico:</b> ${esc(f.medico || '-')}</div>${f.menor && f.apoderado ? `<div><b>Apoderado:</b> ${esc(f.apoderado.nombre)} — ${esc(f.apoderado.rut)}</div>` : ''}<div><b>Contacto:</b> <a href="tel:${esc(f.telefono)}">${esc(f.telefono)}</a></div><div class="muted">${f.visitas > 1 ? f.visitas + 'ª bajada con nosotros · ya conoce la charla' : 'Primera vez · reforzar la charla'} · consentimiento firmado</div></div></details>`).join('')
       : '<p class="muted">El administrador aún no distribuye los pasajeros de esta bajada.</p>'}`;
   } else if (t.funcion === 'seguridad') {
@@ -701,7 +701,7 @@ function vTurno() {
       <div>${b.pax ? plural(b.pax, 'pasajero', 'pasajeros') : 'Sin distribuir todavía'} · ${b.medicos ? plural(b.medicos, 'condición médica', 'condiciones médicas') : 'sin condiciones médicas'} · ${b.menores ? plural(b.menores, 'menor a bordo', 'menores a bordo') : 'sin menores'}</div></div>`).join('') : '<p class="muted">Sin distribuir todavía · el administrador aún no reparte esta bajada.</p>'}`;
   } else {
     const m = d.manifiesto || [];
-    cuerpo = `<h2>Manifiesto de traslado · ${m.length}</h2>${m.length ? m.map(f => `<div class="pax"><b>${esc(f.nombre)}</b> <span class="tag">${esc(f.bote || 'sin balsa')} · ${esc(f.idioma || '')}${f.menor ? ' · MENOR' : ''}${f.sabe_nadar === false ? ' · NO SABE NADAR' : ''}</span>${f.medico ? `<div class="muted small">${esc(f.medico)}</div>` : ''}</div>`).join('') : '<p class="muted">Aún no hay fichas para esta bajada.</p>'}`;
+    cuerpo = `<h2>Manifiesto de traslado · ${m.length}</h2>${m.length ? m.map(f => `<div class="pax"><b>${esc(f.nombre)}</b>${f.grupo ? ` <span class="tag grupo">${esc(f.grupo)}</span>` : ''} <span class="tag">${esc(f.bote || 'sin balsa')} · ${esc(f.idioma || '')}${f.menor ? ' · MENOR' : ''}${f.sabe_nadar === false ? ' · NO SABE NADAR' : ''}</span>${f.medico ? `<div class="muted small">${esc(f.medico)}</div>` : ''}</div>`).join('') : '<p class="muted">Aún no hay fichas para esta bajada.</p>'}`;
   }
   let cierre = '';
   if (cerrado) cierre = `<div class="card acento"><b>Bajada cerrada</b><div>${plural(t.pax_finales ?? 0, 'pasajero', 'pasajeros')} · ${clp(t.tarifa)} ${t.estado === 'pagado' ? '· pagado' : 'a pagar'}</div></div>`;

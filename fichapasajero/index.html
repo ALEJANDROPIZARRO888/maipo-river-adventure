@@ -94,6 +94,8 @@
       <div><label for="idioma" id="lLangPref"></label><input type="text" id="idioma" maxlength="40"></div>
       <div class="full"><label for="emg"><span id="lEmg"></span> *</label><input type="text" id="emg" maxlength="200"></div>
       <div class="full"><label for="med" id="lMed"></label><textarea id="med" maxlength="1000"></textarea></div>
+      <div class="full"><label for="grupo" id="lGrupo"></label><input type="text" id="grupo" maxlength="80" autocomplete="organization"><div class="note" id="nGrupo"></div></div>
+      <div class="full"><label for="acomp" id="lAcomp"></label><input type="text" id="acomp" maxlength="300"></div>
     </div>
 
     <div class="checks">
@@ -137,6 +139,8 @@
     </div>
     <div class="foot" id="tSentFoot"></div>
     <button type="button" class="btn sec" id="another"></button>
+    <button type="button" class="btn sec" id="compartir" style="display:none;margin-top:10px"></button>
+    <div class="note" id="compartirNota" style="text-align:center"></div>
   </div>
 </div>
 
@@ -146,6 +150,7 @@
   var qs = new URLSearchParams(location.search);
   var TOKEN = (qs.get('r') || '').trim();
   var SALIDA = (qs.get('salida') || '').trim().slice(0, 80);
+  var GRUPO = (qs.get('grupo') || '').trim().slice(0, 80);
   var st = { lang: (navigator.language || '').toLowerCase().indexOf('en') === 0 ? 'EN' : 'ES', nada: true, foto: true, consent: false, sentName: '', info: null, busy: false };
 
   var TX = {
@@ -155,6 +160,9 @@
       emailHint: 'aquí te llegan las fotos y tu consentimiento', nat: 'Nacionalidad',
       langPref: 'Idioma preferido en el río', langHint: 'Español / English',
       emg: 'Contacto de emergencia (nombre y teléfono)', emgHint: 'Marta Fuentes — +56 9 8712 4409',
+      grupo: '¿Vienes en grupo? Nombre del grupo o empresa (opcional)', grupoHint: 'Ej.: Panadería Carlitos', grupoNota: 'Todos los del grupo deben escribir el mismo nombre: así intentamos dejarlos en la misma balsa, si hay espacio.',
+      acomp: 'Con quién vienes (opcional)', acompHint: 'Ej.: Juan Pérez, María Soto',
+      anotherG: function (g) { return 'Registrar a otra persona de ' + g; }, share: 'Copiar el link para tu grupo', shared: 'Link copiado: compártelo por WhatsApp con tu grupo. Ya viene con el nombre del grupo.',
       med: 'Condiciones médicas, medicamentos o lesiones',
       medHint: 'Escribe «ninguna» si no aplica. Esto lo lee tu guía antes de subir a la balsa.',
       nada: 'Sé nadar', foto: 'Autorizo el uso de mi imagen',
@@ -181,6 +189,9 @@
       emailHint: 'where we send your photos and signed consent', nat: 'Nationality',
       langPref: 'Preferred language on the river', langHint: 'English / Español',
       emg: 'Emergency contact (name and phone)', emgHint: 'Marta Fuentes — +56 9 8712 4409',
+      grupo: 'Coming as a group? Group or company name (optional)', grupoHint: 'E.g.: Carlitos Bakery', grupoNota: 'Everyone in the group should type the same name: we try to keep you in the same raft if there is room.',
+      acomp: 'Who are you coming with? (optional)', acompHint: 'E.g.: John Smith, Mary Jones',
+      anotherG: function (g) { return 'Register another person from ' + g; }, share: 'Copy the link for your group', shared: 'Link copied: share it with your group. It already includes the group name.',
       med: 'Medical conditions, medication or injuries',
       medHint: 'Write “none” if not applicable. Your guide reads this before you board.',
       nada: 'I can swim', foto: 'I allow use of my image',
@@ -247,7 +258,12 @@
       var b = document.createElement('b'); b.textContent = String(i + 1);
       var s = document.createElement('span'); s.textContent = t; d.appendChild(b); d.appendChild(s); $('steps').appendChild(d);
     });
-    $('tSentFoot').textContent = T.foot; $('another').textContent = T.another;
+    $('tSentFoot').textContent = T.foot;
+    var g = $('grupo').value.trim();
+    $('another').textContent = g ? T.anotherG(g) : T.another;
+    $('compartir').style.display = g ? '' : 'none'; $('compartir').textContent = T.share;
+    $('lGrupo').textContent = T.grupo; $('grupo').placeholder = T.grupoHint; $('nGrupo').textContent = T.grupoNota;
+    $('lAcomp').textContent = T.acomp; $('acomp').placeholder = T.acompHint;
   }
 
   function fail(k) { $('msg').textContent = TX[st.lang].e[k]; }
@@ -281,7 +297,7 @@
       nombre: name, rut: $('rut').value.trim(), nacimiento: $('nac').value, telefono: $('tel').value.trim(), email: mail,
       nacionalidad: $('nat').value.trim(), idioma: $('idioma').value.trim() || st.lang,
       emergencia: $('emg').value.trim(), medico: $('med').value.trim() || (st.lang === 'ES' ? 'ninguna' : 'none'),
-      sabeNadar: st.nada, usoImagen: st.foto,
+      sabeNadar: st.nada, usoImagen: st.foto, grupo: $('grupo').value.trim() || undefined, acompanantes: $('acomp').value.trim() || undefined,
       apoderado: menor ? $('apoNom').value.trim() : '', apoderadoRut: menor ? $('apoRut').value.trim() : '',
       consentimiento: true, consentTexto: T.consentText, firma: firma, idiomaFicha: st.lang
     };
@@ -297,9 +313,18 @@
   });
 
   $('another').onclick = function () {
-    ['name', 'rut', 'nac', 'tel', 'mail', 'nat', 'idioma', 'emg', 'med', 'apoNom', 'apoRut', 'firma'].forEach(function (id) { $(id).value = ''; });
+    ['name', 'rut', 'nac', 'tel', 'mail', 'nat', 'idioma', 'emg', 'med', 'apoNom', 'apoRut', 'firma', 'acomp'].forEach(function (id) { $(id).value = ''; });
     st.consent = false; setChk('cConsent', false); $('msg').textContent = '';
     $('sent').style.display = 'none'; $('form').style.display = 'block'; render(); window.scrollTo(0, 0);
+  };
+
+  // "Registrar a otra persona" deja el nombre del grupo puesto; el link para compartir lo trae ya escrito.
+  if (GRUPO) $('grupo').value = GRUPO;
+  $('compartir').onclick = function () {
+    var u = new URL(location.href); u.searchParams.set('grupo', $('grupo').value.trim());
+    var ok = function () { $('compartirNota').textContent = TX[st.lang].shared; };
+    if (navigator.clipboard) navigator.clipboard.writeText(u.toString()).then(ok, function () { $('compartirNota').textContent = u.toString(); });
+    else $('compartirNota').textContent = u.toString();
   };
 
   if (TOKEN) {

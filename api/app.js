@@ -146,7 +146,7 @@ async function turno({ q, yo, query }) {
     equipo: equipo.map(e => ({ nombre: e.nombre, funcion: e.funcion, etiqueta: etiquetaPuesto(e.puesto, e.bote), estado: e.estado })),
     album: await resumenAlbum(q, t.bajada_id) };
   if (!abierto) { salida.datosOcultos = ['cerrado', 'pagado'].includes(t.estado); return salida; }
-  const fichas = await q`select f.id, f.nombre, f.edad, f.idioma, f.menor, f.sabe_nadar, f.medico, f.emergencia_nombre, f.telefono, f.presente, f.bote_id,
+  const fichas = await q`select f.id, f.nombre, f.edad, f.idioma, f.menor, f.sabe_nadar, f.medico, f.emergencia_nombre, f.telefono, f.presente, f.bote_id, f.grupo,
       f.apoderado, f.uso_imagen, bo.nombre as bote,
       -- Visitas = salidas distintas en que aparece el mismo documento (sin importar puntos ni guion); una ficha repetida no suma.
       (select count(distinct coalesce(x.bajada_id, xr.bajada_id, -x.id))::int from fichas x left join reservas xr on xr.id = x.reserva_id
@@ -162,7 +162,7 @@ async function turno({ q, yo, query }) {
         where tt.bote_id = bo.id and tt.estado not in ('borrador', 'rechazado') limit 1) as guia from botes bo where bo.bajada_id = ${t.bajada_id} and bo.clase = 'balsa' order by bo.id`;
     salida.botes = botes.map(b => { const ps = fichas.filter(f => f.bote_id === b.id);
       return { ...b, pax: ps.length, medicos: ps.filter(cond).length, menores: ps.filter(f => f.menor).length }; });
-  } else salida.manifiesto = fichas.map(f => ({ id: f.id, nombre: f.nombre, bote: f.bote, idioma: f.idioma, medico: cond(f) ? f.medico : null, menor: f.menor, sabe_nadar: f.sabe_nadar }));
+  } else salida.manifiesto = fichas.map(f => ({ id: f.id, nombre: f.nombre, bote: f.bote, grupo: f.grupo, idioma: f.idioma, medico: cond(f) ? f.medico : null, menor: f.menor, sabe_nadar: f.sabe_nadar }));
   return salida;
 }
 
@@ -230,7 +230,7 @@ async function autodistribuir({ q, yo, b }) {
   soloAdmin(yo);
   const bj = await bajadaCompleta(q, parseInt(b.bajada_id, 10));
   if (!['borrador', 'lista', 'publicada'].includes(bj.estado)) throw new Fallo(409, 'Esta salida ya no se puede modificar.');
-  const fichas = await q`select f.id, f.reserva_id, f.idioma, f.idioma_ficha, f.medico from fichas f left join reservas r on r.id = f.reserva_id
+  const fichas = await q`select f.id, f.reserva_id, f.grupo, f.idioma, f.idioma_ficha, f.medico from fichas f left join reservas r on r.id = f.reserva_id
     where coalesce(f.bajada_id, r.bajada_id) = ${bj.id} order by f.id`;
   const { asignacion, sobran } = distribuirFichas(bj.botes.filter(x => x.clase === 'balsa'), fichas);
   const porBote = new Map();

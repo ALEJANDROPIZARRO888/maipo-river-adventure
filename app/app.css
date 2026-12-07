@@ -111,3 +111,5 @@ details > summary { cursor:pointer; min-height:44px; display:flex; align-items:c
 
 /* Videos del guía */
 .pasos-video { padding-left:18px; margin:8px 0; } .pasos-video li { margin:10px 0; }
+
+.tag.grupo { color:var(--deep); border-color:var(--accent); background:#e8eef4; }

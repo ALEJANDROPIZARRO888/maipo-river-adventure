@@ -143,7 +143,7 @@ export async function salidasDe(desde, hasta) {
              (select count(*)::int from fichas f where f.reserva_id = r.id) as fichas
       from reservas r where r.bajada_id = any(${ids}::int[]) order by r.id`,
     q`select id, bajada_id, nombre, clase, capacidad from botes where bajada_id = any(${ids}::int[]) order by id`,
-    q`select f.id, f.nombre, f.edad, f.idioma, f.menor, f.sabe_nadar, f.medico, f.reserva_id, f.bote_id,
+    q`select f.id, f.nombre, f.edad, f.idioma, f.menor, f.sabe_nadar, f.medico, f.reserva_id, f.bote_id, f.grupo, f.acompanantes,
              coalesce(f.bajada_id, r.bajada_id) as bajada_id
       from fichas f left join reservas r on r.id = f.reserva_id
       where coalesce(f.bajada_id, r.bajada_id) = any(${ids}::int[]) order by f.id`,

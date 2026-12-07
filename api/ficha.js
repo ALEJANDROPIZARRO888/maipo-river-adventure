@@ -29,7 +29,7 @@ export default async function handler(req, res) {
         if (!(await esAdmin(req))) return res.status(401).json({ error: 'no autorizado' });
         const fichas = await q`
           select f.id, f.creada, f.nombre, f.documento, f.nacimiento::text as nacimiento, f.edad, f.telefono, f.correo,
-                 f.nacionalidad, f.idioma, f.emergencia_nombre, f.medico, f.menor, f.apoderado, f.sabe_nadar, f.uso_imagen,
+                 f.nacionalidad, f.idioma, f.emergencia_nombre, f.medico, f.menor, f.apoderado, f.sabe_nadar, f.uso_imagen, f.grupo, f.acompanantes,
                  f.salida, f.tramo, f.firma, f.ip, f.reserva_id, r.nombre as titular, r.fecha::text as fecha, r.horario
           from fichas f left join reservas r on r.id = f.reserva_id
           order by f.id desc limit 500`;
@@ -98,6 +98,7 @@ export default async function handler(req, res) {
     const nacionalidad = clip(b.nacionalidad, 60);
     const idioma = clip(b.idioma, 40) || lang;
     const emergencia = clip(b.emergencia, 200);
+    const grupo = clip(b.grupo, 80).replace(/\s+/g, ' ') || null, acompanantes = clip(b.acompanantes, 300) || null;
     const medico = clip(b.medico, 1000) || (es ? 'ninguna' : 'none');
     const firma = clip(b.firma, 120);
     const salida = clip(b.salida, 80);
@@ -138,10 +139,10 @@ export default async function handler(req, res) {
     const apo = menor ? JSON.stringify({ nombre: apoNombre, rut: apoRut }) : null;
     await q`insert into fichas
       (reserva_id, nombre, documento, nacimiento, telefono, correo, nacionalidad, idioma, emergencia_nombre, medico,
-       menor, apoderado, consentimiento, firma, ip, salida, tramo, edad, sabe_nadar, uso_imagen, consent_texto, idioma_ficha)
+       menor, apoderado, consentimiento, firma, ip, salida, tramo, edad, sabe_nadar, uso_imagen, consent_texto, idioma_ficha, grupo, acompanantes)
       values (${r ? r.id : null}, ${nombre}, ${documento}, ${nacimiento}, ${telefono}, ${correo}, ${nacionalidad || null}, ${idioma},
               ${emergencia}, ${medico}, ${menor}, ${apo}::jsonb, true, ${firma}, ${ip}, ${salida || null}, ${tramo || null},
-              ${edad}, ${sabeNadar}, ${usoImagen}, ${consentTexto || null}, ${lang})`;
+              ${edad}, ${sabeNadar}, ${usoImagen}, ${consentTexto || null}, ${lang}, ${grupo}, ${acompanantes})`;
 
     // ---- Correos automáticos (no bloquean la respuesta si fallan)
     const base = process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`;

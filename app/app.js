@@ -31,7 +31,7 @@ const cuando = t => diaDe(t) === S.hoy ? hora12(t) : `${fdate(diaDe(t))} ${hora1
 // ------------------------------------------------------------------ estado y API
 const S = {
   token: store.get('mra_tok') || '', cuenta: null, vista: 'inicio', rev: -1, hoy: '', fecha: '', periodo: 'Semana', d: {}, equipo: [],
-  avisos: -1, online: true, offline: false, error: '', clave: null, instalado: true, cargando: true, ocupado: false, push: 'desconocido', rutaPendiente: ''
+  avisos: -1, online: true, offline: false, error: '', clave: null, instalado: true, cargando: true, ocupado: false, push: 'desconocido', rutaPendiente: '', caudal: null, caudalAt: 0
 };
 const admin = () => !!S.cuenta && S.cuenta.tipo === 'admin';
 
@@ -170,8 +170,14 @@ const rango = p => {
   if (p === 'Semana') { const dow = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7; const ini = sumaDias(h, -dow); return [ini, sumaDias(ini, 6)]; }
   return [new Date(Date.UTC(y, m - 1, 1)).toISOString().slice(0, 10), new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)];
 };
+// Caudal: se pide aparte y como máximo cada 5 minutos (la fuente se actualiza ~1 vez por hora). Un fallo no rompe la pantalla.
+const CAUDAL_MS = 5 * 60e3;
+async function cargarCaudal(forzar) {
+  try { S.caudal = await get('caudal', forzar ? { forzar: '1' } : {}); S.caudalAt = Date.now(); } catch {}
+}
 async function cargarVista() {
   const v = S.vista, d = S.d;
+  if (v === 'inicio') cargarCaudal().then(() => { if (S.vista === 'inicio' && !editando()) render(); });
   if (v.startsWith('turno:')) { d.turno = await get('turno', { id: v.slice(6) }); return; }
   if (v === 'perfil') return;
   if (admin()) {
@@ -219,6 +225,7 @@ async function pulso() {
   try {
     const { rev } = await pedir('GET', '/api/app?a=rev');
     if (rev !== S.rev) await refrescar(false); else if (S.offline) await refrescar(false);
+    else if (S.vista === 'inicio' && Date.now() - S.caudalAt > CAUDAL_MS) { await cargarCaudal(); if (!editando()) render(); }
     S.online = true;
   } catch { S.online = false; }
   ponerVivo();
@@ -251,6 +258,66 @@ function consejo() {
   return `<div class="tip"><b>Cómo funciona</b><ol>${pasos.map(p => `<li>${p}</li>`).join('')}</ol><div class="row"><button class="ghost" data-a="cerrarTip">Entendido</button></div></div>`;
 }
 
+
+// ---- Caudal del río (Inicio de admin y trabajador). Fuente: chilewaterlevels.com (DGA provisorio), leída por el servidor.
+const NIVEL = { bajo: 'Bajo', normal: 'Normal', alto: 'Alto', critico: 'Crítico' };
+const NIVEL_TXT = { bajo: 'Caudal bajo.', normal: 'Operación normal.', alto: 'Caudal alto: solo guías con experiencia, sin menores.', critico: 'Sobre el límite operacional definido.' };
+const FLECHA = { sube: '▲ sube', baja: '▼ baja', estable: '● estable' };
+const hace = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60e3)); return m < 1 ? 'recién' : m < 60 ? `hace ${m} min` : `hace ${Math.floor(m / 60)} h ${m % 60} min`; };
+const horaDe = ms => new Date(ms).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' });
+const m3 = v => v === null || v === undefined ? '–' : (v >= 100 ? Math.round(v) : v.toLocaleString('es-CL', { maximumFractionDigits: 1 }));
+function curva(serie) {
+  if (!serie || serie.length < 2) return '';
+  const xs = serie.map(p => p[0]), ys = serie.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), lo = Math.min(...ys), hi = Math.max(...ys), r = hi - lo || 1;
+  const pts = serie.map(p => `${((p[0] - x0) / (x1 - x0 || 1) * 100).toFixed(2)},${(36 - (p[1] - lo) / r * 32).toFixed(2)}`).join(' ');
+  return `<svg class="curva" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Caudal de las últimas 24 horas, entre ${m3(lo)} y ${m3(hi)} m³/s"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+    <div class="row between muted small" style="margin:0"><span>hace 24 h</span><span>${m3(lo)}–${m3(hi)} m³/s</span><span>ahora</span></div>`;
+}
+function alertaDGA(e) {
+  const a = e && e.alertaDGA, v = e && e.caudal; if (!a || v === null) return '';
+  const k = a.roja && v >= a.roja ? 'roja' : a.amarilla && v >= a.amarilla ? 'amarilla' : a.azul && v >= a.azul ? 'azul' : '';
+  return k ? `<div class="warn"><b>Alerta ${k} de la DGA</b> en ${esc(e.nombre)} (${m3(v)} m³/s).</div>` : '';
+}
+function tarjetaCaudal() {
+  const c = S.caudal;
+  if (!c) return `<div class="card caudal"><div class="tag">Río Maipo · caudal</div><p class="muted" role="status">${S.caudalAt ? 'No se pudo leer el caudal. Reintentamos en unos minutos.' : 'Cargando caudal…'}</p></div>`;
+  const f = c.fuente, j = c.jornada, aj = c.ajuste, u = c.umbrales;
+  const est = f ? [f.estaciones.ingenio, f.estaciones.manzano] : [];
+  const principal = f ? f.estaciones[c.estacionNivel] : null;
+  const nv = c.nivel, nvTag = nv ? `<span class="pill nivel-${nv}">${NIVEL[nv]}</span>` : '';
+  const medido = principal && principal.medidoEn;
+  const susp = j && j.suspendida;
+  const adm = admin();
+  return `<div class="card caudal${susp ? ' suspendida' : ''}" aria-live="polite">
+    <div class="head"><span class="tag">Río Maipo · caudal ahora</span>${nvTag}</div>
+    ${susp ? `<div class="susp"><b>Jornada suspendida hoy</b>${j.motivo ? `<div>${esc(j.motivo)}</div>` : ''}<div class="small">Suspendió ${esc(j.por)} a las ${esc(horaDe(j.en))}</div></div>` : ''}
+    ${f ? `<div class="estaciones">${est.map(e => `<div><div class="cifra">${m3(e.caudal)}<small> m³/s</small></div>
+        <div class="small"><b>${esc(e.nombre)}</b> · ${esc(e.donde)}</div>
+        <div class="small ${e.tendencia === 'sube' ? 'sube' : 'muted'}">${e.tendencia ? FLECHA[e.tendencia] : ''}</div></div>`).join('')}</div>
+      ${curva(f.estaciones.ingenio.serie)}` : '<p class="muted">La fuente del caudal no responde y no hay lecturas guardadas.</p>'}
+    ${aj ? `<div class="info small"><b>Corregido a mano: ${m3(aj.valor)} m³/s</b>${aj.nota ? ' · ' + esc(aj.nota) : ''} · ${esc(aj.por)} ${esc(horaDe(aj.en))}</div>` : ''}
+    ${nv ? `<div class="small">${NIVEL_TXT[nv]}</div>` : ''}
+    ${adm && !susp && (nv === 'alto' || nv === 'critico') ? `<div class="warn">${nv === 'critico' ? 'El caudal supera el límite que definiste. Revisa el río y decide si suspender.' : 'Caudal alto: revisa quién va en cada balsa.'}</div>` : ''}
+    ${f ? alertaDGA(f.estaciones.manzano) : ''}
+    ${f && f.clima ? `<div class="small" style="margin-top:6px">San Alfonso: <b>${m3(f.clima.temp)}°</b> · ${esc(f.clima.texto || '')}${f.clima.min !== null ? ` · mín ${m3(f.clima.min)}° máx ${m3(f.clima.max)}°` : ''}</div>` : ''}
+    <div class="muted small" style="margin-top:6px">${f && f.viejo ? '<b>Sin conexión con la fuente:</b> última lectura guardada. ' : ''}${medido ? `Medido ${esc(horaDe(medido))} · <span data-hace="${medido}">${hace(medido)}</span> · ` : ''}<a href="${esc(c.web)}" target="_blank" rel="noopener">chilewaterlevels.com</a> (DGA provisorio). Revisa siempre el río.</div>
+    ${adm ? `<div class="row">${susp ? `<button class="ok" data-a="jornada" data-on="0">Reanudar la jornada</button>` : `<button class="bad" data-a="jornada" data-on="1">Suspender la jornada</button>`}
+        <button class="ghost" data-a="caudalAhora">Actualizar</button></div>
+      ${!u ? '<div class="info small">Define tus umbrales para que la app calcule el nivel (bajo, normal, alto, crítico).</div>' : ''}
+      <details data-k="caudal-ajustes"${abierto('caudal-ajustes', !u) ? ' open' : ''}><summary><b>Corregir caudal y umbrales</b></summary>
+        <form data-f="caudalAjuste"><div class="grid2"><div><label for="ca-v">Caudal medido hoy (m³/s)</label><input id="ca-v" name="valor" type="number" step="0.1" min="0" inputmode="decimal" value="${aj ? esc(aj.valor) : ''}"></div>
+          <div><label for="ca-n">Nota</label><input id="ca-n" name="nota" maxlength="200" value="${aj && aj.nota ? esc(aj.nota) : ''}" placeholder="Ej.: medido en la regla de San Alfonso"></div></div>
+          <div class="row"><button type="submit">Guardar corrección</button>${aj ? '<button type="button" class="ghost" data-a="quitarAjuste">Volver al dato de la DGA</button>' : ''}</div></form>
+        <form data-f="umbrales"><p class="small muted">Nivel según la estación elegida, en m³/s, con los valores con que ustedes operan. El caudal del Maipo cambia mucho con el deshielo.</p>
+          <label for="um-e">Estación</label><select id="um-e" name="estacion">${Object.entries({ ingenio: 'El Ingenio (arriba de San Alfonso)', manzano: 'El Manzano (abajo de San José)' }).map(([k, t]) => `<option value="${k}"${c.estacionNivel === k ? ' selected' : ''}>${t}</option>`).join('')}</select>
+          <div class="grid3"><div><label for="um-b">Bajo: menos de</label><input id="um-b" name="bajo" type="number" min="0" step="1" inputmode="numeric" value="${u && u.bajo !== null ? esc(u.bajo) : ''}"></div>
+          <div><label for="um-a">Alto: más de</label><input id="um-a" name="alto" type="number" min="0" step="1" inputmode="numeric" required value="${u ? esc(u.alto) : ''}"></div>
+          <div><label for="um-c">Crítico: más de</label><input id="um-c" name="critico" type="number" min="0" step="1" inputmode="numeric" required value="${u ? esc(u.critico) : ''}"></div></div>
+          <div class="row"><button type="submit">Guardar umbrales</button></div></form>
+      </details>` : ''}
+  </div>`;
+}
+
 // ---- Avisos (centro de avisos: cada uno lleva a su pantalla)
 function avisoHtml(a) {
   return `<div class="card tocable ${a.leido ? '' : 'acento'}" data-a="abrirAviso" data-id="${a.id}" data-ruta="${esc(a.ruta || '')}" role="button" tabindex="0">
@@ -267,7 +334,7 @@ function vAvisos() {
 function vInicioAdmin() {
   const d = S.d.dia; if (!d) return cargandoTxt;
   const r = d.resumen, av = (S.d.avisos ? S.d.avisos.avisos : []).filter(a => !a.leido).slice(0, 4);
-  return `<h1>Hoy · ${esc(fdate(S.hoy))}</h1>${errBox()}${bannerAvisos()}${consejo()}
+  return `<h1>Hoy · ${esc(fdate(S.hoy))}</h1>${errBox()}${tarjetaCaudal()}${bannerAvisos()}${consejo()}
     <div class="stats"><div class="stat"><b>${r.salidas}</b><span class="muted">${r.salidas === 1 ? 'bajada' : 'bajadas'}</span></div><div class="stat"><b>${r.pasajeros}</b><span class="muted">reservados</span></div><div class="stat"><b>${r.fichas}</b><span class="muted">fichas</span></div></div>
     ${d.reservasNuevas ? `<div class="info"><b>${plural(d.reservasNuevas, 'reserva nueva', 'reservas nuevas')}</b> por confirmar. <a href="#" data-a="ir" data-v="reservas">Ver reservas</a></div>` : ''}
     ${av.length ? `<h2>Sin leer</h2>${av.map(avisoHtml).join('')}<div class="row"><button class="ghost" data-a="ir" data-v="avisos">Ver todos los avisos</button></div>` : ''}
@@ -431,6 +498,7 @@ function vInicioTrab() {
   // Lo urgente primero: las solicitudes por responder, y recién después los avisos de configuración y los consejos.
   return `<h1>Hola, ${esc(S.cuenta.nombre.split(' ')[0])}</h1>${errBox()}
     ${pend.map(solicitudHero).join('')}
+    ${tarjetaCaudal()}
     ${porCerrar.length ? `<h2>Por cerrar</h2><div class="warn">${porCerrar.length === 1 ? 'Esta bajada ya pasó y' : 'Estas bajadas ya pasaron y'} no la${porCerrar.length === 1 ? '' : 's'} has cerrado: mientras no la${porCerrar.length === 1 ? '' : 's'} cierres no cuenta${porCerrar.length === 1 ? '' : 'n'} para tu pago.</div>${porCerrar.map(tarjetaTurno).join('')}` : ''}
     ${bannerAvisos()}${consejo()}
     <h2>Hoy · ${esc(fdate(S.hoy))}</h2>
@@ -593,6 +661,20 @@ const A = {
     if (ruta) irRuta(ruta); else refrescar(true);
   },
   leidoTodos: () => ejecutar(() => post('leido', { todos: true })),
+  caudalAhora: async () => { await cargarCaudal(true); render(); },
+  jornada: async el => {
+    const on = el.dataset.on === '1';
+    if (on) {
+      const motivo = await dialogo({ titulo: '¿Suspender la jornada de hoy?', texto: 'Le avisamos al instante a todo el equipo. Puedes reanudarla después.', campo: 'Motivo (se muestra al equipo)', si: 'Suspender', no: 'Volver' });
+      if (motivo === false || motivo === null) return;
+      S.caudal = await post('jornada', { suspender: true, motivo: typeof motivo === 'string' ? motivo : '' }); aviso('Jornada suspendida', 'El equipo ya fue avisado.');
+    } else {
+      if (!(await dialogo({ titulo: '¿Reanudar la jornada?', texto: 'Le avisamos al equipo que se vuelve a operar hoy.', si: 'Reanudar', no: 'Volver' }))) return;
+      S.caudal = await post('jornada', { suspender: false }); aviso('Jornada reanudada');
+    }
+    S.caudalAt = Date.now(); render();
+  },
+  quitarAjuste: async () => { S.caudal = await post('caudal_config', { ajuste: null }); S.caudalAt = Date.now(); aviso('Se usa de nuevo el dato de la DGA'); render(); },
   cerrarClave: () => { S.clave = null; render(); },
   cerrarTip: () => { store.set('mra_tip_' + (admin() ? 'a' : 't'), '1'); render(); },
   ahoraNo: () => { store.set('mra_push_no', String(Date.now())); render(); },
@@ -681,6 +763,8 @@ document.addEventListener('submit', e => {
         S.token = r.token; S.cuenta = r.cuenta; store.set('mra_tok', r.token); S.vista = 'inicio'; S.fecha = ''; S.avisos = -1; S.cargando = true; S.instalado = true;
         await refrescar(true); sincronizarPush(); return;
       }
+      if (k === 'caudalAjuste') { S.caudal = await post('caudal_config', { ajuste: { valor: d.valor, nota: d.nota } }); S.caudalAt = Date.now(); aviso('Caudal corregido para hoy'); render(); return; }
+      if (k === 'umbrales') { S.caudal = await post('caudal_config', { umbrales: { estacion: d.estacion, bajo: d.bajo, alto: d.alto, critico: d.critico } }); S.caudalAt = Date.now(); aviso('Umbrales guardados'); render(); return; }
       if (k === 'nuevoMiembro') {
         const r = await post('equipo_crear', { nombre: d.nombre, telefono: d.telefono, correo: d.correo, tipo: d.tipo || 'trabajador', funciones: fn });
         S.clave = { nombre: d.nombre, usuario: r.usuario, clave: r.clave, correoEnviado: r.correoEnviado }; await refrescar(true); window.scrollTo(0, 0); return;
@@ -712,6 +796,7 @@ window.addEventListener('hashchange', () => { const r = location.hash.slice(1); 
   }
   try { S.instalado = (await pedir('GET', '/api/app?a=instalado', null, { publico: true })).instalado; } catch {}
   setInterval(pulso, 3000);
+  setInterval(() => document.querySelectorAll('[data-hace]').forEach(x => { x.textContent = hace(+x.dataset.hace); }), 30e3);
   if (S.token) {
     S.cargando = true; render(); await refrescar(true);
     if (!S.cuenta) render();

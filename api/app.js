@@ -4,6 +4,7 @@ import { materializar, salidasDe, TRAMOS } from './_bajadas.js';
 import { tarifa, puestosDe, distribuirFichas, elegirPersonal, choque, resumenPago, balsasNecesarias, tieneCondicion, FUNCIONES, NOMBRE_FUNCION } from './_auto.js';
 import { notificar } from './_notif.js';
 import { vapid, suscripcionValida, guardarSuscripcion, borrarSuscripcion, enviarPush } from './_push.js';
+import { caudalActual, nivel, ESTACIONES, FUENTE_WEB } from './_caudal.js';
 
 // API de la app del personal. Un solo endpoint: GET ?a=<consulta> y POST {accion, ...}. Todo (salvo instalar e iniciar sesión)
 // exige la sesión de una cuenta; los admin ven todo lo operacional y cada trabajador solo lo suyo.
@@ -460,8 +461,66 @@ async function pushProbar({ q, yo }) {
   return { ok: true, enviados: r.enviados };
 }
 
-const GET = { instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave };
-const POST = { setup, login, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar };
+
+// ---------------------------------------------------------------- caudal del río y jornada
+// Ajustes que guarda el admin en la tabla config (JSON): umbrales del nivel, corrección manual del caudal y jornada suspendida.
+// La corrección y la suspensión valen solo para el día en que se hicieron (hora de Chile).
+async function confGet(q, k) { const [r] = await q`select v from config where k = ${k}`; if (!r) return null; try { return JSON.parse(r.v); } catch { return null; } }
+async function confSet(q, k, v) {
+  if (v === null) await q`delete from config where k = ${k}`;
+  else await q`insert into config (k, v) values (${k}, ${JSON.stringify(v)}) on conflict (k) do update set v = excluded.v`;
+}
+const delDia = (x, hoy) => (x && x.fecha === hoy ? x : null);
+async function caudal({ q, query }) {
+  const hoy = hoyCL();
+  const [fuente, umbrales, ajusteRaw, jornadaRaw] = await Promise.all([
+    caudalActual(q, { forzar: query.forzar === '1' }), confGet(q, 'caudal_umbrales'), confGet(q, 'caudal_ajuste'), confGet(q, 'jornada')]);
+  const ajuste = delDia(ajusteRaw, hoy), jornada = delDia(jornadaRaw, hoy);
+  const est = (umbrales && ESTACIONES[umbrales.estacion]) ? umbrales.estacion : 'ingenio';
+  const medido = fuente && fuente.estaciones[est] ? fuente.estaciones[est].caudal : null;
+  const valor = ajuste ? ajuste.valor : medido;
+  return { hoy, fuente, web: FUENTE_WEB, umbrales, estacionNivel: est, ajuste, jornada, valorNivel: valor, nivel: nivel(valor, umbrales) };
+}
+const numPos = v => { const n = v === '' || v === null || v === undefined ? null : Number(v); if (n !== null && !(n >= 0 && n < 5000)) throw new Fallo(400, 'Caudal inválido (m³/s).'); return n; };
+async function caudalConfig({ q, yo, b }) {
+  soloAdmin(yo);
+  if ('umbrales' in b) {
+    const u = b.umbrales;
+    if (u === null) await confSet(q, 'caudal_umbrales', null);
+    else {
+      const bajo = numPos(u.bajo), alto = numPos(u.alto), critico = numPos(u.critico), estacion = ESTACIONES[u.estacion] ? u.estacion : 'ingenio';
+      if (!(alto > 0) || !(critico > alto) || (bajo !== null && !(bajo < alto))) throw new Fallo(400, 'Revisa los umbrales: bajo < alto < crítico.');
+      await confSet(q, 'caudal_umbrales', { bajo, alto, critico, estacion, por: yo.nombre, en: Date.now() });
+    }
+  }
+  if ('ajuste' in b) {
+    const a = b.ajuste;
+    if (a === null) await confSet(q, 'caudal_ajuste', null);
+    else {
+      const valor = numPos(a.valor);
+      if (valor === null) throw new Fallo(400, 'Escribe el caudal en m³/s.');
+      await confSet(q, 'caudal_ajuste', { fecha: hoyCL(), valor, nota: clip(a.nota, 200) || null, por: yo.nombre, en: Date.now() });
+    }
+  }
+  return caudal({ q, query: {} });
+}
+async function jornada({ q, yo, b }) {
+  soloAdmin(yo);
+  const hoy = hoyCL(), actual = delDia(await confGet(q, 'jornada'), hoy);
+  const todos = (await q`select id from cuentas where activa and id <> ${yo.id}`).map(r => r.id);
+  if (b.suspender) {
+    const motivo = clip(b.motivo, 300) || null;
+    await confSet(q, 'jornada', { fecha: hoy, suspendida: true, motivo, por: yo.nombre, en: Date.now() });
+    if (!actual || !actual.suspendida) await notificar(q, todos, { tipo: 'jornada', titulo: '⚠️ Jornada suspendida hoy', cuerpo: `${motivo || 'Por condiciones del río.'} · Suspendió ${yo.nombre}.`, ruta: 'inicio' });
+  } else {
+    await confSet(q, 'jornada', null);
+    if (actual && actual.suspendida) await notificar(q, todos, { tipo: 'jornada', titulo: 'Jornada reanudada', cuerpo: `${yo.nombre} reanudó la operación de hoy.`, ruta: 'inicio' });
+  }
+  return caudal({ q, query: {} });
+}
+
+const GET = { caudal, instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave };
+const POST = { setup, login, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, caudal_config: caudalConfig, jornada };
 const PUBLICAS = new Set(['instalado', 'setup', 'login']);
 
 export default async function handler(req, res) {

@@ -1,21 +1,87 @@
 {
   "redirects": [
-    { "source": "/ficha", "destination": "/fichapasajero", "permanent": false }
+    {
+      "source": "/ficha",
+      "destination": "/fichapasajero",
+      "permanent": false
+    }
   ],
   "headers": [
-    { "source": "/admin", "headers": [
-      { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
-      { "key": "Cache-Control", "value": "no-store" } ] },
-    { "source": "/app", "headers": [
-      { "key": "X-Robots-Tag", "value": "noindex, nofollow" } ] },
-    { "source": "/app/(.*)", "headers": [
-      { "key": "X-Robots-Tag", "value": "noindex, nofollow" } ] },
-    { "source": "/app/sw.js", "headers": [
-      { "key": "Cache-Control", "value": "no-cache" },
-      { "key": "Service-Worker-Allowed", "value": "/app/" } ] },
-    { "source": "/fichapasajero", "headers": [
-      { "key": "X-Robots-Tag", "value": "noindex, nofollow" } ] },
-    { "source": "/api/(.*)", "headers": [
-      { "key": "Cache-Control", "value": "no-store" } ] }
-  ]
+    {
+      "source": "/admin",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/app",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/app/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/app/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        },
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/app/"
+        }
+      ]
+    },
+    {
+      "source": "/fichapasajero",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/respaldo",
+      "schedule": "0 7 * * 1"
+    }
+  ],
+  "functions": {
+    "api/app.js": {
+      "maxDuration": 60
+    },
+    "api/respaldo.js": {
+      "maxDuration": 60
+    }
+  }
 }

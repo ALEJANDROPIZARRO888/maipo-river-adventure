@@ -181,6 +181,7 @@ async function cargarVista() {
     else if (v === 'equipo') S.equipo = (await get('equipo')).equipo;
     else if (v === 'pagos') { const [a, b] = rango(S.periodo); d.pagos = await get('pagos', { desde: a, hasta: b }); }
     else if (v === 'avisos') d.avisos = await get('avisos');
+    else if (v === 'respaldos') d.respaldos = await get('respaldos');
   } else {
     if (v === 'inicio') {
       const [a, b] = rango(S.periodo);
@@ -249,6 +250,97 @@ function consejo() {
     ? ['En <b>Equipo</b> agrega a tu gente: cada persona recibe su usuario y clave.', 'Cuando llega una reserva te avisamos. En <b>Armar</b> toca <b>Armar automáticamente</b>.', 'Revisa y toca <b>Avisar al equipo</b>: cada persona recibe su solicitud en el celular.']
     : ['Cuando el administrador te asigne una bajada, <b>te llega un aviso</b> al celular.', 'Toca <b>Aceptar</b> o <b>No puedo</b>. Si aceptas, se abre tu turno con la lista de tu bote.', 'Al terminar, <b>cierra la bajada</b> en tu turno: así queda sumada a tu pago.'];
   return `<div class="tip"><b>Cómo funciona</b><ol>${pasos.map(p => `<li>${p}</li>`).join('')}</ol><div class="row"><button class="ghost" data-a="cerrarTip">Entendido</button></div></div>`;
+}
+
+
+// ---- Respaldos (admin): descargar todo en CSV y copia semanal a Google Drive (vía un Apps Script del dueño)
+const SCRIPT_DRIVE = clave => `// Respaldo semanal de la app Maipo River en tu Google Drive.
+// Crea una planilla por respaldo en la carpeta "Respaldos Maipo River" y guarda las últimas 12.
+const CLAVE = '${clave}';
+const CARPETA = 'Respaldos Maipo River';
+const GUARDAR = 12;
+
+function doPost(e) {
+  let d = {};
+  try { d = JSON.parse(e.postData.contents); } catch (err) { return salida({ ok: false, error: 'json' }); }
+  if (d.clave !== CLAVE) return salida({ ok: false, error: 'clave' });
+  if (d.prueba) { carpeta(); return salida({ ok: true, prueba: true }); }
+  const ss = SpreadsheetApp.create(d.nombre || 'Respaldo Maipo River');
+  DriveApp.getFileById(ss.getId()).moveTo(carpeta());
+  let primera = true;
+  Object.keys(d.tablas).forEach(function (k) {
+    const t = d.tablas[k];
+    const hoja = primera ? ss.getSheets()[0] : ss.insertSheet();
+    primera = false;
+    hoja.setName(t.titulo || k);
+    const filas = [t.columnas.length ? t.columnas : ['(sin datos)']].concat(t.filas);
+    const ancho = filas[0].length;
+    hoja.getRange(1, 1, filas.length, ancho).setValues(filas.map(function (f) { return f.length === ancho ? f : f.concat(new Array(ancho - f.length).fill('')); }));
+    hoja.setFrozenRows(1);
+  });
+  limpiar();
+  return salida({ ok: true, url: ss.getUrl() });
+}
+function carpeta() {
+  const it = DriveApp.getFoldersByName(CARPETA);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(CARPETA);
+}
+function limpiar() {
+  const archivos = [];
+  const it = carpeta().getFiles();
+  while (it.hasNext()) archivos.push(it.next());
+  archivos.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
+  archivos.slice(GUARDAR).forEach(function (f) { f.setTrashed(true); });
+}
+function salida(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+`;
+// CSV y ZIP en el teléfono (sin librerías): ';' y BOM para que Excel en Chile lo abra directo.
+const aCSV = t => '﻿' + [t.columnas, ...t.filas].map(r => r.map(v => { const x = String(v ?? ''); return /[;"\n\r]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }).join(';')).join('\r\n') + '\r\n';
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zip(archivos) { // [{nombre, texto}] -> Blob (ZIP sin compresión)
+  const enc = new TextEncoder(), partes = [], central = []; let off = 0;
+  const u16 = n => [n & 255, (n >>> 8) & 255], u32 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+  for (const a of archivos) {
+    const nom = enc.encode(a.nombre), dat = enc.encode(a.texto), c = crc32(dat);
+    const loc = [...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(dat.length), ...u32(dat.length), ...u16(nom.length), ...u16(0)];
+    partes.push(new Uint8Array(loc), nom, dat);
+    central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(c), ...u32(dat.length), ...u32(dat.length), ...u16(nom.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nom);
+    off += loc.length + nom.length + dat.length;
+  }
+  const tam = central.reduce((s, x) => s + x.length, 0);
+  return new Blob([...partes, ...central, new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(archivos.length), ...u16(archivos.length), ...u32(tam), ...u32(off), ...u16(0)])], { type: 'application/zip' });
+}
+function bajar(blob, nombre) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+const fechaHora = ms => new Date(ms).toLocaleString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' });
+const haceDias = ms => { const d = Math.floor((Date.now() - ms) / 864e5); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`; };
+function vRespaldos() {
+  const r = S.d.respaldos; if (!r) return cargandoTxt;
+  const ok = r.ultimoOk, ult = r.ultimo, c = r.conteo;
+  const atrasado = r.configurado && (!ok || Date.now() - ok.en > 8 * 864e5);
+  return `<div class="row"><button class="ghost" data-a="ir" data-v="perfil">‹ Volver</button></div><h1>Respaldos</h1>${errBox()}
+    <div class="card${atrasado ? '' : ' acento'}"><div class="head"><b>Último respaldo en Google Drive</b>${ok ? `<span class="tag">${esc(haceDias(ok.en))}</span>` : ''}</div>
+      ${ok ? `<div class="cifra-r">${esc(fechaHora(ok.en))}</div><div class="muted small">${ok.motivo === 'semanal' ? 'Automático semanal' : 'Hecho a mano' + (ok.por ? ' por ' + esc(ok.por) : '')} · ${plural(Object.values(ok.filas || {}).reduce((a, b) => a + b, 0), 'fila', 'filas')}</div>
+        ${ok.url ? `<div class="row"><a class="tag" href="${esc(ok.url)}" target="_blank" rel="noopener">Abrir la planilla en Drive ›</a></div>` : ''}`
+      : `<p class="muted">${r.configurado ? 'Aún no hay respaldos. Toca “Respaldar ahora”.' : 'Todavía no hay copia en Drive. Conéctala abajo: toma unos 5 minutos y se hace una sola vez.'}</p>`}
+      ${ult && !ult.ok ? `<div class="err">El último intento falló (${esc(fechaHora(ult.en))}): ${esc(ult.error)}</div>` : ''}
+      ${atrasado && ok ? '<div class="warn">Pasó más de una semana sin respaldo. Revisa la conexión o toca “Respaldar ahora”.</div>' : ''}
+      ${r.configurado ? '<div class="row"><button data-a="respaldoAhora">Respaldar ahora</button></div>' : ''}</div>
+    <div class="stats">${[['reservas', 'reservas'], ['fichas', 'fichas'], ['bajadas', 'bajadas']].map(([k, t]) => `<div class="stat"><b>${c[k]}</b><span class="muted">${t}</span></div>`).join('')}</div>
+    <div class="card"><div class="head"><b>Descargar todo ahora</b></div>
+      <p class="small muted">Un archivo CSV por tabla, listo para abrir en Excel o Google Sheets. No incluye contraseñas ni claves.</p>
+      <div class="row"><button data-a="exportarZip">Descargar todo (ZIP)</button></div>
+      <div class="row">${Object.entries(r.tablas).map(([k, t]) => `<button class="ghost" data-a="exportarUna" data-t="${esc(k)}">${esc(t)}</button>`).join('')}</div></div>
+    <details class="card" data-k="drive"${abierto('drive', !r.configurado) ? ' open' : ''}><summary><b>Copia semanal a Google Drive</b> <span class="tag">${r.configurado ? 'Conectada' : 'Sin conectar'}</span></summary>
+      <p class="small">Cada <b>lunes a las 04:00</b> la app crea una planilla nueva en la carpeta <b>“Respaldos Maipo River”</b> de tu Drive, con una hoja por tabla. Se guardan las últimas 12 (tres meses).</p>
+      ${!r.clave ? '<div class="row"><button data-a="respaldoEmpezar">Empezar a conectar</button></div>' : `<ol class="small pasos-drive">
+        <li>Con la cuenta de Google del negocio abre <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com → Nuevo proyecto</a>.</li>
+        <li>Borra lo que aparece y pega este código. Ya trae tu clave.<div class="row"><button class="ghost" data-a="copiar" data-t="${esc(SCRIPT_DRIVE(r.clave))}">Copiar código</button></div></li>
+        <li>Guarda y toca <b>Implementar → Nueva implementación</b>. Tipo: <b>Aplicación web</b>. Ejecutar como: <b>Yo</b>. Quién tiene acceso: <b>Cualquier usuario</b>. Toca Implementar y autoriza los permisos.</li>
+        <li>Copia la <b>URL de la aplicación web</b> (termina en /exec) y pégala aquí:</li></ol>
+        <form data-f="respaldoUrl"><label for="rd-url">URL de la aplicación web</label><input id="rd-url" name="url" inputmode="url" autocapitalize="none" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(r.url || '')}">
+          <div class="row"><button type="submit">Guardar y probar</button></div></form>`}
+    </details>`;
 }
 
 // ---- Avisos (centro de avisos: cada uno lleva a su pantalla)
@@ -502,6 +594,7 @@ function vPerfil() {
   return `<h1>${esc(c.nombre)}</h1><div class="muted">@${esc(c.usuario)} · ${admin() ? 'Administración' + (c.es_maestra ? ' · cuenta maestra' : c.verificada ? ' · verificada' : ' · sin verificar') : 'Trabajador'}</div>${errBox()}
     ${admin() && !c.verificada ? '<div class="warn">Tu cuenta admin no está verificada: no puedes publicar bajadas. La cuenta maestra debe verificarte en Equipo.</div>' : ''}
     ${tarjetaAvisosPerfil()}
+    ${admin() ? '<div class="card tocable" data-a="ir" data-v="respaldos" role="button" tabindex="0"><div class="head"><b>Respaldos y exportar datos</b><span class="tag">Abrir ›</span></div><div class="muted small">Descarga todas las tablas en CSV y conecta la copia semanal a Google Drive.</div></div>' : ''}
     <form class="card" data-f="perfil"><h3>Mis datos</h3>
       ${!admin() ? `<label>Funciones que puedo cumplir</label><div class="chips">${Object.keys(FN).map(f => `<label class="chip"><input type="checkbox" name="fn" value="${f}"${(c.funciones || []).includes(f) ? ' checked' : ''}> ${esc(FN_C[f])}</label>`).join('')}</div>` : ''}
       <div class="grid2"><div><label for="p-tel">Teléfono</label><input id="p-tel" name="telefono" value="${esc(c.telefono || '')}" inputmode="tel"></div><div><label for="p-mail">Correo</label><input id="p-mail" name="correo" type="email" value="${esc(c.correo || '')}"></div></div>
@@ -552,7 +645,7 @@ function render() {
   if (v === 'perfil') cuerpo = vPerfil();
   else if (v === 'avisos') cuerpo = vAvisos();
   else if (v.startsWith('turno:')) cuerpo = vTurno();
-  else if (admin()) cuerpo = ({ inicio: vInicioAdmin, armar: vArmar, reservas: vReservas, equipo: vEquipo, pagos: vPagosAdmin })[v]();
+  else if (admin()) cuerpo = ({ inicio: vInicioAdmin, armar: vArmar, reservas: vReservas, equipo: vEquipo, pagos: vPagosAdmin, respaldos: vRespaldos })[v]();
   else cuerpo = ({ inicio: vInicioTrab, agenda: vAgenda, pagos: vPagosTrab })[v]();
   const y = window.scrollY, escritos = S.vistaPintada === v ? valoresEscritos() : {}; // solo si sigue en la misma pantalla
   raiz.innerHTML = cabecera() + `<main id="vista">${cuerpo}</main>` + menu();
@@ -575,6 +668,7 @@ function irRuta(r) {
   if (k === 'turno') return /^\d+$/.test(arg || '') ? ir('turno:' + arg) : ir('inicio');
   if (SOLO_ADMIN.has(k) && !admin()) return ir('inicio');
   if (SOLO_TRAB.has(k) && admin()) return ir('inicio');
+  if (k === 'respaldos') return admin() ? ir('respaldos') : ir('inicio');
   if (['inicio', 'reservas', 'equipo', 'pagos', 'agenda', 'avisos'].includes(k)) return ir(k);
   ir('inicio');
 }
@@ -593,6 +687,20 @@ const A = {
     if (ruta) irRuta(ruta); else refrescar(true);
   },
   leidoTodos: () => ejecutar(() => post('leido', { todos: true })),
+  exportarZip: async () => {
+    const r = await get('exportar'), dia = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
+    bajar(zip(Object.entries(r.tablas).map(([k, t]) => ({ nombre: `${k}.csv`, texto: aCSV(t) }))), `maipo-river-respaldo-${dia}.zip`); aviso('Descarga lista');
+  },
+  exportarUna: async el => {
+    const r = await get('exportar'), t = r.tablas[el.dataset.t], dia = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
+    bajar(new Blob([aCSV(t)], { type: 'text/csv;charset=utf-8' }), `${el.dataset.t}-${dia}.csv`);
+  },
+  respaldoEmpezar: async () => { S.d.respaldos = await post('respaldo_config', { url: '' }); render(); },
+  respaldoAhora: async () => {
+    try { S.d.respaldos = await post('respaldo_ahora'); aviso('Respaldo guardado en tu Drive'); }
+    catch (e) { S.error = errorTxt(e); S.d.respaldos = await get('respaldos'); }
+    render();
+  },
   cerrarClave: () => { S.clave = null; render(); },
   cerrarTip: () => { store.set('mra_tip_' + (admin() ? 'a' : 't'), '1'); render(); },
   ahoraNo: () => { store.set('mra_push_no', String(Date.now())); render(); },
@@ -676,6 +784,11 @@ document.addEventListener('submit', e => {
   correr(async () => {
     S.error = '';
     try {
+      if (k === 'respaldoUrl') {
+        S.d.respaldos = await post('respaldo_config', { url: d.url });
+        if (d.url) { await post('respaldo_ahora', { prueba: true }); S.d.respaldos = await post('respaldo_ahora'); aviso('Drive conectado', 'Ya se guardó el primer respaldo.'); }
+        render(); return;
+      }
       if (k === 'login' || k === 'instalar') {
         const r = await pedir('POST', '/api/app', { accion: k === 'login' ? 'login' : 'setup', ...d }, { publico: true });
         S.token = r.token; S.cuenta = r.cuenta; store.set('mra_tok', r.token); S.vista = 'inicio'; S.fecha = ''; S.avisos = -1; S.cargando = true; S.instalado = true;

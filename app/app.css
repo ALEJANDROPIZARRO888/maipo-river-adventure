@@ -86,3 +86,7 @@ body.ocupado main { pointer-events:none; opacity:.85; }
 .tip { border-left:4px solid var(--accent); background:#fff; padding:10px 12px; margin:14px 0; }
 .tip ol { margin:6px 0 0; padding-left:20px; }
 details > summary { cursor:pointer; min-height:44px; display:flex; align-items:center; }
+
+/* Respaldos */
+.cifra-r { font:700 28px/1.1 'Barlow Condensed'; color:var(--deep); margin-top:4px; text-transform:capitalize; }
+.pasos-drive { padding-left:18px; } .pasos-drive li { margin:8px 0; }

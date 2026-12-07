@@ -4,6 +4,7 @@ import { materializar, salidasDe, TRAMOS } from './_bajadas.js';
 import { tarifa, puestosDe, distribuirFichas, elegirPersonal, choque, resumenPago, balsasNecesarias, tieneCondicion, FUNCIONES, NOMBRE_FUNCION } from './_auto.js';
 import { notificar } from './_notif.js';
 import { vapid, suscripcionValida, guardarSuscripcion, borrarSuscripcion, enviarPush } from './_push.js';
+import { exportarTablas, estadoRespaldo, configurarDrive, respaldarEnDrive, TABLAS } from './_respaldo.js';
 
 // API de la app del personal. Un solo endpoint: GET ?a=<consulta> y POST {accion, ...}. Todo (salvo instalar e iniciar sesión)
 // exige la sesión de una cuenta; los admin ven todo lo operacional y cada trabajador solo lo suyo.
@@ -460,8 +461,31 @@ async function pushProbar({ q, yo }) {
   return { ok: true, enviados: r.enviados };
 }
 
-const GET = { instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave };
-const POST = { setup, login, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar };
+// ---------------------------------------------------------------- respaldos (solo admin)
+async function respaldos({ q, yo }) {
+  soloAdmin(yo);
+  const conteo = {};
+  const [c] = await q`select (select count(*)::int from reservas) as reservas, (select count(*)::int from fichas) as fichas,
+    (select count(*)::int from bajadas) as bajadas, (select count(*)::int from turnos) as turnos, (select count(*)::int from cuentas) as cuentas`;
+  Object.assign(conteo, c);
+  const e = await estadoRespaldo(q);
+  return { ...e, conteo, tablas: Object.fromEntries(Object.entries(TABLAS).map(([k, v]) => [k, v.titulo])) };
+}
+async function exportar({ q, yo }) { soloAdmin(yo); return { generado: Date.now(), tablas: await exportarTablas(q) }; }
+async function respaldoConfig({ q, yo, b }) {
+  soloAdmin(yo);
+  try { await configurarDrive(q, b.url); } catch (e) { throw new Fallo(e.estado || 400, e.message); }
+  return respaldos({ q, yo });
+}
+async function respaldoAhora({ q, yo, b }) {
+  soloAdmin(yo);
+  try { await respaldarEnDrive(q, { motivo: b.prueba ? 'prueba' : 'manual', por: yo.nombre }); }
+  catch (e) { throw new Fallo(e.estado || 502, e.message); }
+  return respaldos({ q, yo });
+}
+
+const GET = { instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave, respaldos, exportar };
+const POST = { setup, login, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, respaldo_config: respaldoConfig, respaldo_ahora: respaldoAhora };
 const PUBLICAS = new Set(['instalado', 'setup', 'login']);
 
 export default async function handler(req, res) {

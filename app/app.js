@@ -515,7 +515,24 @@ function vPerfil() {
 function vLogin() {
   return `<div class="center"><img class="logo" src="/app/icon-192.png" alt="Maipo River Adventure"><h1 style="text-align:center">Equipo</h1><p class="muted" style="text-align:center">Ingresa con el usuario y la contraseña que te entregó el administrador.</p>
     ${errBox()}<form data-f="login"><label for="l-u">Usuario</label><input id="l-u" name="usuario" autocomplete="username" autocapitalize="none" required><label for="l-p">Contraseña</label><input id="l-p" name="password" type="password" autocomplete="current-password" required>
-    <div class="row"><button type="submit" style="width:100%">Entrar</button></div></form></div>`;
+    <div class="row"><button type="submit" style="width:100%">Entrar</button></div></form>
+    <div class="row" style="justify-content:center"><button class="ghost" data-a="olvide">¿Olvidaste tu contraseña?</button></div></div>`;
+}
+// Recuperar contraseña: pedir el enlace por correo, y crear la nueva al abrir el enlace (/app/#clave:TOKEN).
+function vRecuperar() {
+  if (S.recuperar === 'enviado') return `<div class="center"><img class="logo" src="/app/icon-192.png" alt="Maipo River Adventure"><h1 style="text-align:center">Revisa tu correo</h1>
+    <p>${esc(S.recMsg || '')}</p><p class="muted small">El enlace vale 1 hora. Si no tienes correo registrado, pídele al administrador una clave nueva desde Equipo.</p>
+    <div class="row"><button class="ghost" data-a="volverLogin" style="width:100%">Volver a entrar</button></div></div>`;
+  if (S.recuperar && S.recuperar.startsWith('tk:')) return `<div class="center"><img class="logo" src="/app/icon-192.png" alt="Maipo River Adventure"><h1 style="text-align:center">Contraseña nueva</h1>
+    ${errBox()}<form data-f="restablecer"><label for="r-p">Contraseña nueva (mínimo 8)</label><input id="r-p" name="password" type="password" minlength="8" autocomplete="new-password" required>
+    <label for="r-p2">Repítela</label><input id="r-p2" name="password2" type="password" minlength="8" autocomplete="new-password" required>
+    <div class="row"><button type="submit" style="width:100%">Guardar y entrar</button></div></form>
+    <div class="row" style="justify-content:center"><button class="ghost" data-a="volverLogin">Cancelar</button></div></div>`;
+  return `<div class="center"><img class="logo" src="/app/icon-192.png" alt="Maipo River Adventure"><h1 style="text-align:center">¿Olvidaste tu contraseña?</h1>
+    <p class="muted" style="text-align:center">Escribe tu usuario o tu correo y te enviamos un enlace para crear una nueva.</p>
+    ${errBox()}<form data-f="recuperar"><label for="r-d">Usuario o correo</label><input id="r-d" name="dato" autocomplete="username" autocapitalize="none" required>
+    <div class="row"><button type="submit" style="width:100%">Enviar enlace</button></div></form>
+    <div class="row" style="justify-content:center"><button class="ghost" data-a="volverLogin">Volver</button></div></div>`;
 }
 function vInstalar() {
   return `<div class="center"><img class="logo" src="/app/icon-192.png" alt="Maipo River Adventure"><h1 style="text-align:center">Primera instalación</h1>
@@ -546,7 +563,7 @@ function restaurarValores(o) { for (const [id, v] of Object.entries(o)) { const 
 function render() {
   const raiz = $('#raiz');
   if (S.cargando && S.token && !S.cuenta) { raiz.innerHTML = '<div class="center"><p class="muted" style="text-align:center" role="status">Cargando…</p></div>'; return; }
-  if (!S.token || !S.cuenta) { raiz.innerHTML = S.instalado ? vLogin() : vInstalar(); return; }
+  if (!S.token || !S.cuenta) { raiz.innerHTML = S.recuperar ? vRecuperar() : S.instalado ? vLogin() : vInstalar(); return; }
   const v = S.vista;
   let cuerpo;
   if (v === 'perfil') cuerpo = vPerfil();
@@ -592,6 +609,8 @@ const A = {
     try { await post('leido', { id: +el.dataset.id }); } catch {}
     if (ruta) irRuta(ruta); else refrescar(true);
   },
+  olvide: () => { S.recuperar = 'pedir'; S.error = ''; render(); },
+  volverLogin: () => { S.recuperar = ''; S.error = ''; history.replaceState(null, '', location.pathname); render(); },
   leidoTodos: () => ejecutar(() => post('leido', { todos: true })),
   cerrarClave: () => { S.clave = null; render(); },
   cerrarTip: () => { store.set('mra_tip_' + (admin() ? 'a' : 't'), '1'); render(); },
@@ -651,7 +670,7 @@ const A = {
   }
 };
 // Acciones que abren cuadros o piden permisos del navegador no deben quedar bloqueadas por el "ocupado".
-const LIBRES = new Set(['ir', 'armarDia', 'dia', 'periodo', 'copiar', 'cerrarClave', 'cerrarTip', 'ahoraNo', 'activarAvisos', 'abrirAviso', 'salir']);
+const LIBRES = new Set(['olvide', 'volverLogin', 'ir', 'armarDia', 'dia', 'periodo', 'copiar', 'cerrarClave', 'cerrarTip', 'ahoraNo', 'activarAvisos', 'abrirAviso', 'salir']);
 document.addEventListener('click', e => {
   const toast = e.target.closest('#toast[data-ruta]'); if (toast) { $('#toast').hidden = true; irRuta(toast.dataset.ruta); return; }
   const el = e.target.closest('[data-a]'); if (!el || !A[el.dataset.a]) return;
@@ -676,6 +695,17 @@ document.addEventListener('submit', e => {
   correr(async () => {
     S.error = '';
     try {
+      if (k === 'recuperar') {
+        const r = await pedir('POST', '/api/app', { accion: 'recuperar', dato: d.dato }, { publico: true });
+        S.recuperar = 'enviado'; S.recMsg = r.mensaje; render(); return;
+      }
+      if (k === 'restablecer') {
+        if (d.password !== d.password2) { S.error = 'Las dos contraseñas no son iguales.'; render(); return; }
+        const r = await pedir('POST', '/api/app', { accion: 'restablecer', token: S.recuperar.slice(3), password: d.password }, { publico: true });
+        S.recuperar = ''; history.replaceState(null, '', location.pathname);
+        S.token = r.token; S.cuenta = r.cuenta; store.set('mra_tok', r.token); S.vista = 'inicio'; S.fecha = ''; S.avisos = -1; S.cargando = true;
+        aviso('Contraseña nueva guardada'); await refrescar(true); sincronizarPush(); return;
+      }
       if (k === 'login' || k === 'instalar') {
         const r = await pedir('POST', '/api/app', { accion: k === 'login' ? 'login' : 'setup', ...d }, { publico: true });
         S.token = r.token; S.cuenta = r.cuenta; store.set('mra_tok', r.token); S.vista = 'inicio'; S.fecha = ''; S.avisos = -1; S.cargando = true; S.instalado = true;
@@ -705,6 +735,8 @@ window.addEventListener('hashchange', () => { const r = location.hash.slice(1); 
 // ------------------------------------------------------------------ arranque
 (async function () {
   S.rutaPendiente = location.hash.slice(1);
+  // Enlace del correo de recuperación: abre la pantalla de contraseña nueva aunque haya otra sesión abierta.
+  if (S.rutaPendiente.startsWith('clave:')) { S.recuperar = 'tk:' + S.rutaPendiente.slice(6); S.rutaPendiente = ''; S.token = ''; S.cuenta = null; }
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).catch(() => {});
     // Al tocar un aviso del sistema con la app ya abierta, el service worker nos pide ir a esa pantalla.

@@ -49,3 +49,63 @@ a:focus-visible,button:focus-visible{outline:2px solid #0e63b3;outline-offset:3p
 .acc-summary:hover{background:#f4f3f1;}
 .acc-icon{color:#f59200;font-size:30px;font-weight:400;line-height:1;flex-shrink:0;transition:transform .2s ease;}
 details[open]>summary .acc-icon{transform:rotate(45deg);}
+
+/* ---------- Rediseño: movimiento y detalle ---------- */
+.hero-img{transform:scale(1.1);}
+@media(prefers-reduced-motion:no-preference){.hero-img{animation:heroZoom 20s cubic-bezier(.16,1,.3,1) forwards;}}
+@keyframes heroZoom{from{transform:scale(1.1)}to{transform:scale(1)}}
+
+/* Aparece al hacer scroll (IntersectionObserver en script.js agrega/quita .is-in). Sin JS o sin soporte, se ve igual
+   que siempre: nunca queda contenido invisible por accidente. */
+.reveal,.reveal-stagger>*{opacity:0;transform:translateY(26px);transition:opacity .7s cubic-bezier(.16,1,.3,1),transform .7s cubic-bezier(.16,1,.3,1);}
+.reveal.is-in,.reveal-stagger.is-in>*{opacity:1;transform:none;}
+.reveal-stagger.is-in>*:nth-child(2){transition-delay:.09s}
+.reveal-stagger.is-in>*:nth-child(3){transition-delay:.18s}
+.reveal-stagger.is-in>*:nth-child(4){transition-delay:.27s}
+.reveal-stagger.is-in>*:nth-child(5){transition-delay:.36s}
+.reveal-stagger.is-in>*:nth-child(6){transition-delay:.45s}
+.no-js .reveal,.no-js .reveal-stagger>*{opacity:1;transform:none;}
+
+/* Entrada del hero al cargar la página (no depende de scroll: ya está a la vista). */
+.hero-in{opacity:0;transform:translateY(22px);animation:heroIn .8s cubic-bezier(.16,1,.3,1) forwards;}
+@keyframes heroIn{to{opacity:1;transform:none;}}
+
+.scroll-cue{animation:cueBounce 2.2s ease-in-out infinite;}
+@keyframes cueBounce{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,8px)}}
+
+@media(prefers-reduced-motion:reduce){
+  .hero-img{animation:none!important;transform:none!important;}
+  .reveal,.reveal-stagger>*,.hero-in{opacity:1!important;transform:none!important;animation:none!important;transition:none!important;}
+  .ticker-track,.scroll-cue{animation:none!important;}
+}
+
+/* Encabezado: leve sombra una vez que se deja de ver el tope de la página. */
+header{transition:box-shadow .25s ease;}
+header[data-scrolled="true"]{box-shadow:0 10px 28px -18px rgba(11,13,18,.45);}
+
+/* Cinta de seguridad en movimiento, justo bajo el hero. */
+.ticker{overflow:hidden;background:#0e63b3;border-bottom:2px solid #16181d;}
+.ticker-track{display:flex;width:max-content;animation:ticker 30s linear infinite;}
+.ticker:hover .ticker-track,.ticker:focus-within .ticker-track{animation-play-state:paused;}
+.ticker-item{display:flex;align-items:center;gap:10px;white-space:nowrap;color:#fff;font-weight:800;font-size:12.5px;letter-spacing:.1em;text-transform:uppercase;padding:13px 26px;flex-shrink:0;}
+.ticker-item svg{flex-shrink:0;}
+@keyframes ticker{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+
+/* Tarjetas y galería: realce sutil al pasar el mouse. */
+.plan-card{transition:transform .35s cubic-bezier(.16,1,.3,1),box-shadow .35s ease;}
+.plan-card:hover{transform:translateY(-7px);box-shadow:0 26px 48px -24px rgba(22,24,29,.4);}
+.gal-item{overflow:hidden;}
+.gal-item img{transition:transform .7s cubic-bezier(.16,1,.3,1);}
+.gal-item:hover img{transform:scale(1.07);}
+
+/* Botones con flecha: la flecha se desliza al pasar el mouse. */
+.btn-arrow svg:last-child{transition:transform .25s ease;}
+.btn-arrow:hover svg:last-child{transform:translateX(4px);}
+
+/* Punto "en vivo" de los cupos: pulso suave, cuadrado como el resto del sistema (nada redondeado). */
+.dot-live{position:relative;display:inline-block;}
+.dot-live::after{content:'';position:absolute;inset:-5px;border:2px solid currentColor;opacity:0;animation:pulse 2.2s ease-out infinite;}
+@keyframes pulse{0%{opacity:.55;transform:scale(.5)}100%{opacity:0;transform:scale(2.1)}}
+
+/* Números que cuentan al entrar en pantalla (script.js anima el contenido; esto solo evita el salto de layout). */
+.stat-num{font-variant-numeric:tabular-nums;}

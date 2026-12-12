@@ -9,10 +9,13 @@ const dia = f => fmtFecha(f, 'es').replace(/ de \d{4}$/, '');
 const corta = (s, n) => { const t = String(s ?? ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 const conLimite = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r('limite'), ms))]);
 
-// destino: 'admins' o un id / lista de ids de cuenta. Nunca lanza.
+// destino: 'admins', 'admins+<permiso>' (admins y los trabajadores con ese permiso, p. ej. la recepción) o un id / lista de ids. Nunca lanza.
 export async function notificar(q, destino, { tipo, titulo, cuerpo = null, ruta = null, ref = null }) {
   try {
-    const ids = destino === 'admins' ? (await q`select id from cuentas where tipo = 'admin' and activa`).map(r => r.id) : [].concat(destino);
+    const permiso = typeof destino === 'string' && destino.startsWith('admins+') ? destino.slice(7) : null;
+    const ids = destino === 'admins' ? (await q`select id from cuentas where tipo = 'admin' and activa`).map(r => r.id)
+      : permiso ? (await q`select id from cuentas where activa and (tipo = 'admin' or ${permiso}::text = any(permisos))`).map(r => r.id)
+      : [].concat(destino);
     if (!ids.length) return;
     await q`insert into avisos (cuenta_id, tipo, titulo, cuerpo, ruta, ref_id) select id, ${tipo}::text, ${titulo}::text, ${cuerpo}::text, ${ruta}::text, ${ref}::int from unnest(${ids}::int[]) as id`;
     // El push tiene un límite de tiempo: si el servicio del navegador tarda, la operación no espera más.
@@ -33,13 +36,13 @@ export async function reservaNueva({ nombre, personas, fecha, horario, plan }) {
   const [r] = await db()`select count(*)::int as n from avisos where tipo = 'reserva' and creada > now() - interval '10 minutes'
     and cuenta_id = (select min(id) from cuentas where tipo = 'admin' and activa)`;
   if (r && r.n >= MAX_AVISOS_RESERVA) return;
-  await notificar(db(), 'admins', {
+  await notificar(db(), 'admins+reservas', {
     tipo: 'reserva', titulo: 'Nueva reserva de la web', ruta: 'reservas',
     cuerpo: `${nombre} · ${personas} ${personas === 1 ? 'persona' : 'personas'} · ${dia(fecha)} ${horario} · ${plan}`
   });
 }
 export async function fichasCompletas({ titular, total, personas, fecha, horario }) {
-  await notificar(db(), 'admins', {
+  await notificar(db(), 'admins+balsas', {
     tipo: 'fichas', titulo: `Fichas completas: ${titular}`, ruta: 'armar:' + String(fecha).slice(0, 10),
     cuerpo: `Ya llenaron su ficha ${total} de ${personas} · ${dia(fecha)} ${horario}`
   });

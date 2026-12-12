@@ -1,5 +1,5 @@
 import { db, cors, body, clientIp, sendMail, esc, isAdmin, emailShell, clp, fmtFecha } from './_lib.js';
-import { ensureApp, cuentaDe, firmar, hashClave, claveOk, claveTemporal, bloqueado, registrarFallo, limpiarFallos, usuarioLibre, hoyCL, hashToken, nuevoToken } from './_auth.js';
+import { ensureApp, cuentaDe, tienePermiso, PERMISOS, firmar, hashClave, claveOk, claveTemporal, bloqueado, registrarFallo, limpiarFallos, usuarioLibre, hoyCL, hashToken, nuevoToken } from './_auth.js';
 import { materializar, salidasDe, TRAMOS } from './_bajadas.js';
 import { tarifa, puestosDe, distribuirFichas, elegirPersonal, choque, resumenPago, balsasNecesarias, tieneCondicion, FUNCIONES, NOMBRE_FUNCION } from './_auto.js';
 import { notificar } from './_notif.js';
@@ -23,7 +23,7 @@ const conTope = (p, ms) => Promise.race([p.catch(() => false), new Promise(r => 
 const DIAS_DATOS_PASAJEROS = 3;
 const etiquetaPuesto = (puesto, bote) => bote || (puesto.startsWith('kayak:') ? 'Kayak ' + puesto.slice(6) : 'Traslado y fotos');
 const fechaCorta = f => fmtFecha(f, 'es').replace(/ de \d{4}$/, '');
-const publica = c => ({ id: c.id, tipo: c.tipo, usuario: c.usuario, nombre: c.nombre, correo: c.correo, telefono: c.telefono, es_maestra: c.es_maestra, verificada: c.verificada, funciones: c.funciones, mp_link: c.mp_link || null });
+const publica = c => ({ id: c.id, tipo: c.tipo, usuario: c.usuario, nombre: c.nombre, correo: c.correo, telefono: c.telefono, es_maestra: c.es_maestra, verificada: c.verificada, funciones: c.funciones, permisos: c.permisos || [], mp_link: c.mp_link || null });
 const rango = (q) => {
   const desde = String(q.desde || hoyCL()), hasta = String(q.hasta || desde);
   if (!FECHA.test(desde) || !FECHA.test(hasta) || hasta < desde || (Date.parse(hasta) - Date.parse(desde)) / 864e5 > 400) throw new Fallo(400, 'fechas inválidas');
@@ -31,7 +31,10 @@ const rango = (q) => {
 };
 const soloAdmin = yo => { if (yo.tipo !== 'admin') throw new Fallo(403, 'Solo para cuentas de administración.'); };
 const soloTrabajador = yo => { if (yo.tipo !== 'trabajador') throw new Fallo(403, 'Solo para cuentas de trabajador.'); };
-const funcionesOk = f => Array.isArray(f) && f.length > 0 && f.every(x => FUNCIONES.includes(x));
+// Un trabajador sin funciones de río solo se permite si tiene un perfil de oficina (permisos, p. ej. Recepcionista).
+const funcionesOk = (f, puedeVacio = false) => Array.isArray(f) && (puedeVacio || f.length > 0) && f.every(x => FUNCIONES.includes(x));
+const permisosOk = p => Array.isArray(p) && p.every(x => PERMISOS.includes(x));
+const conPermiso = (yo, p) => { if (!tienePermiso(yo, p)) throw new Fallo(403, 'Tu cuenta no tiene permiso para esto.'); };
 
 // Cuántas bajadas lleva cada trabajador (para repartir con equidad).
 async function cargas(q) {
@@ -96,7 +99,7 @@ async function yoInfo({ q, yo }) {
 }
 
 async function dia({ q, yo, query }) {
-  soloAdmin(yo);
+  conPermiso(yo, 'balsas');
   const fecha = String(query.fecha || hoyCL());
   if (!FECHA.test(fecha)) throw new Fallo(400, 'fecha inválida');
   await materializar(fecha, fecha);
@@ -115,6 +118,8 @@ async function dia({ q, yo, query }) {
     s.balsasNecesarias = [...balsasNecesarias(s.botes, new Map(s.botes.map(b => [b.id, b.fichas.length])), s.reservadas)];
     Object.assign(s, pub.find(p => p.id === s.id) || {});
   }
+  // La recepción ve quién va en cada puesto, pero no las tarifas.
+  if (yo.tipo !== 'admin') for (const s of salidas) for (const p of s.puestos) if (p.turno) delete p.turno.tarifa;
   return {
     fecha, salidas, sinSalida, reservasNuevas: nuevas[0].n,
     resumen: { salidas: salidas.length, pasajeros: salidas.reduce((a, s) => a + s.reservadas, 0), fichas: salidas.reduce((a, s) => a + s.fichas, 0) }
@@ -175,7 +180,7 @@ async function avisosDe({ q, yo }) {
 
 async function equipo({ q, yo }) {
   soloAdmin(yo);
-  const gente = await q`select c.id, c.tipo, c.usuario, c.nombre, c.correo, c.telefono, c.funciones, c.activa, c.es_maestra, c.verificada, c.pendiente, c.registrada,
+  const gente = await q`select c.id, c.tipo, c.usuario, c.nombre, c.correo, c.telefono, c.funciones, c.permisos, c.activa, c.es_maestra, c.verificada, c.pendiente, c.registrada,
       (select count(*)::int from turnos t where t.trabajador_id = c.id and t.estado in ('cerrado', 'pagado') and date_trunc('month', t.cerrado_en) = date_trunc('month', now())) as mes,
       (select count(*)::int from turnos t where t.trabajador_id = c.id and t.estado in ('asignado', 'aceptado', 'cerrado', 'pagado')) as carga
     from cuentas c order by c.tipo, c.nombre`;
@@ -230,7 +235,7 @@ async function asignar({ q, yo, b }) {
 }
 
 async function autodistribuir({ q, yo, b }) {
-  soloAdmin(yo);
+  conPermiso(yo, 'balsas');
   const bj = await bajadaCompleta(q, parseInt(b.bajada_id, 10));
   if (!['borrador', 'lista', 'publicada'].includes(bj.estado)) throw new Fallo(409, 'Esta salida ya no se puede modificar.');
   const fichas = await q`select f.id, f.reserva_id, f.grupo, f.idioma, f.idioma_ficha, f.medico from fichas f left join reservas r on r.id = f.reserva_id
@@ -241,6 +246,8 @@ async function autodistribuir({ q, yo, b }) {
   const ops = [q`update fichas set bote_id = null where id = any(${fichas.map(f => f.id)}::int[])`];
   for (const [bid, ids] of porBote) ops.push(q`update fichas set bote_id = ${bid} where id = any(${ids}::int[])`);
   await q.transaction(ops);
+  // La recepción reparte pasajeros en las balsas; el personal de cada salida lo arma administración.
+  if (yo.tipo !== 'admin') return { ok: true, distribuidos: Object.keys(asignacion).length, sobran: sobran.length, asignados: 0, sinPersonal: [] };
 
   // Personal: solo se llenan los puestos vacíos; lo ya enviado o aceptado no se toca.
   const puestos = puestosDe(bj.botes);
@@ -380,10 +387,13 @@ async function equipoCrear({ q, yo, b, req }) {
   const nombre = clip(b.nombre, 80), correo = clip(b.correo, 160), tel = clip(b.telefono, 40);
   if (nombre.length < 2) throw new Fallo(400, 'Falta el nombre.');
   if (correo && !MAIL.test(correo)) throw new Fallo(400, 'El correo no es válido.');
-  if (tipo === 'trabajador' && !funcionesOk(b.funciones)) throw new Fallo(400, 'Elige al menos una función.');
+  const permisos = tipo === 'trabajador' && b.permisos !== undefined ? b.permisos : [];
+  if (!permisosOk(permisos)) throw new Fallo(400, 'Permisos inválidos.');
+  const funciones = tipo === 'trabajador' ? (b.funciones || []) : [];
+  if (tipo === 'trabajador' && !funcionesOk(funciones, permisos.length > 0)) throw new Fallo(400, 'Elige al menos una función o el perfil Recepcionista.');
   const usuario = await usuarioLibre(nombre, tipo), clave = claveTemporal();
-  const [c] = await q`insert into cuentas (tipo, usuario, nombre, correo, telefono, pass_hash, funciones, verificada)
-    values (${tipo}, ${usuario}, ${nombre}, ${correo || null}, ${tel || null}, ${hashClave(clave)}, ${tipo === 'trabajador' ? b.funciones : []}::text[], false) returning id`;
+  const [c] = await q`insert into cuentas (tipo, usuario, nombre, correo, telefono, pass_hash, funciones, permisos, verificada)
+    values (${tipo}, ${usuario}, ${nombre}, ${correo || null}, ${tel || null}, ${hashClave(clave)}, ${funciones}::text[], ${permisos}::text[], false) returning id`;
   const base = process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`;
   // El correo tiene un tope de tiempo: la clave temporal solo se muestra en esta respuesta y no debe perderse si el SMTP tarda.
   const correoEnviado = correo ? await conTope(sendMail({ to: correo, replyTo: process.env.ADMIN_EMAIL || 'maiporiveradventure@gmail.com',
@@ -407,9 +417,12 @@ async function equipoEditar({ q, yo, b }) {
     throw new Fallo(403, 'Solo la cuenta maestra puede dar de baja o cambiar la clave de otro admin.');
   if (c.es_maestra && b.reset_clave) throw new Fallo(409, 'La clave de la cuenta maestra se cambia desde su perfil.');
   let clave = null;
-  if ('funciones' in b) {
-    if (c.tipo !== 'trabajador' || !funcionesOk(b.funciones)) throw new Fallo(400, 'Funciones inválidas.');
-    await q`update cuentas set funciones = ${b.funciones}::text[] where id = ${id}`;
+  if ('funciones' in b || 'permisos' in b) {
+    if (c.tipo !== 'trabajador') throw new Fallo(400, 'Las funciones y los permisos son de las cuentas de trabajador.');
+    const fn = 'funciones' in b ? b.funciones : c.funciones, pm = 'permisos' in b ? b.permisos : (c.permisos || []);
+    if (!permisosOk(pm)) throw new Fallo(400, 'Permisos inválidos.');
+    if (!funcionesOk(fn, pm.length > 0)) throw new Fallo(400, 'Debe tener al menos una función o el perfil Recepcionista.');
+    await q`update cuentas set funciones = ${fn}::text[], permisos = ${pm}::text[] where id = ${id}`;
   }
   if ('activa' in b) {
     if (c.es_maestra) throw new Fallo(409, 'La cuenta maestra no se puede dar de baja.');
@@ -452,7 +465,7 @@ async function perfil({ q, yo, b }) {
   const sets = {};
   if ('telefono' in b) sets.telefono = clip(b.telefono, 40) || null;
   if ('correo' in b) { const c = clip(b.correo, 160); if (c && !MAIL.test(c)) throw new Fallo(400, 'El correo no es válido.'); sets.correo = c || null; }
-  if ('funciones' in b) { if (yo.tipo !== 'trabajador' || !funcionesOk(b.funciones)) throw new Fallo(400, 'Elige al menos una función.'); sets.funciones = b.funciones; }
+  if ('funciones' in b) { if (yo.tipo !== 'trabajador' || !funcionesOk(b.funciones, (yo.permisos || []).length > 0)) throw new Fallo(400, 'Elige al menos una función.'); sets.funciones = b.funciones; }
   if ('telefono' in sets) await q`update cuentas set telefono = ${sets.telefono} where id = ${yo.id}`;
   if ('correo' in sets) await q`update cuentas set correo = ${sets.correo} where id = ${yo.id}`;
   if ('funciones' in sets) await q`update cuentas set funciones = ${sets.funciones}::text[] where id = ${yo.id}`;
@@ -629,18 +642,36 @@ async function restablecer({ q, b, req }) {
 const baseUrl = req => process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`;
 const comoFallo = e => (e && e.estado ? new Fallo(e.estado, e.message) : e);
 async function album({ q, yo, query, req }) {
-  try { const t = await bajadaDeTurno(q, yo, query.turno); return await detalleAlbum(q, t, baseUrl(req)); } catch (e) { throw comoFallo(e); }
+  try { const t = await bajadaDeTurno(q, yo, query.turno, query.bajada); return await detalleAlbum(q, t, baseUrl(req)); } catch (e) { throw comoFallo(e); }
 }
 async function albumBorrar({ q, yo, b, req }) {
-  try { const t = await bajadaDeTurno(q, yo, b.turno_id); await borrarFoto(q, yo, t, b.foto_id); return await detalleAlbum(q, t, baseUrl(req)); } catch (e) { throw comoFallo(e); }
+  try { const t = await bajadaDeTurno(q, yo, b.turno_id, b.bajada_id); await borrarFoto(q, yo, t, b.foto_id); return await detalleAlbum(q, t, baseUrl(req)); } catch (e) { throw comoFallo(e); }
 }
 async function albumEnviar({ q, yo, b, req }) {
   try {
-    const t = await bajadaDeTurno(q, yo, b.turno_id);
+    const t = await bajadaDeTurno(q, yo, b.turno_id, b.bajada_id);
     const r = await enviarAlbum(q, yo, t, baseUrl(req), { conTope });
     await notificar(q, 'admins', { tipo: 'fotos', titulo: `${yo.nombre} envió las fotos de regalo`, cuerpo: `${t.horario} · ${r.destinatarios} ${r.destinatarios === 1 ? 'pasajero' : 'pasajeros'}`, ruta: 'armar:' + t.fecha, ref: t.bajada_id });
     return { ...r, album: await detalleAlbum(q, t, baseUrl(req)) };
   } catch (e) { throw comoFallo(e); }
+}
+
+// Salidas de un día para elegir a cuál subir las fotos del chofer (recepción o admin).
+async function fotosDia({ q, yo, query }) {
+  conPermiso(yo, 'fotos');
+  const fecha = String(query.fecha || hoyCL());
+  if (!FECHA.test(fecha)) throw new Fallo(400, 'fecha inválida');
+  await materializar(fecha, fecha);
+  const { salidas } = await salidasDe(fecha, fecha);
+  const conductores = await q`select t.bajada_id, c.nombre from turnos t join cuentas c on c.id = t.trabajador_id
+    where t.bajada_id = any(${salidas.map(s => s.id)}::int[]) and t.funcion = 'conductor' and t.estado not in ('borrador', 'rechazado')`;
+  return {
+    fecha,
+    salidas: await Promise.all(salidas.filter(s => s.estado !== 'suspendida' || s.reservadas).map(async s => ({
+      id: s.id, horario: s.horario, tramo: s.tramoEtiqueta || null, estado: s.estado, reservadas: s.reservadas, fichas: s.fichas,
+      chofer: (conductores.find(c => c.bajada_id === s.id) || {}).nombre || null, album: await resumenAlbum(q, s.id)
+    })))
+  };
 }
 
 // ---------------------------------------------------------------- autoregistro (público)
@@ -690,7 +721,7 @@ let _qr;
 async function qrPng(texto) { _qr ||= (await import('qrcode')).default; return _qr.toBuffer(texto, { type: 'png', width: 480, margin: 2, errorCorrectionLevel: 'M', color: { dark: '#1d2d3d', light: '#ffffff' } }); }
 export const urlFicha = (base, r) => `${base}/fichapasajero?r=${r.token}${r.grupo ? '&grupo=' + encodeURIComponent(r.grupo) : ''}`;
 async function reservaQr({ q, yo, b, req }) {
-  soloAdmin(yo);
+  conPermiso(yo, 'reservas');
   const [r] = await q`select id, token, nombre, correo, fecha::text as fecha, horario, personas, grupo, estado,
     (select count(*)::int from fichas f where f.reserva_id = reservas.id) as fichas from reservas where id = ${parseInt(b.id, 10) || 0}`;
   if (!r) throw new Fallo(404, 'La reserva no existe.');
@@ -722,7 +753,7 @@ async function fichasDrive({ q, yo }) {
   return { ...r, reservasEnviadas: rv.enviadas, ...(await respaldos({ q, yo })) };
 }
 
-const GET = { videos, album, caudal, instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave, respaldos, exportar };
+const GET = { videos, album, fotos_dia: fotosDia, caudal, instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave, respaldos, exportar };
 const POST = { setup, login, registro, recuperar, restablecer, equipo_aprobar: equipoAprobar, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, caudal_config: caudalConfig, jornada, respaldo_config: respaldoConfig, respaldo_ahora: respaldoAhora, album_borrar: albumBorrar, album_enviar: albumEnviar, video_guardar: videoGuardar, video_publicar: videoPublicar, video_compra: videoCompra, reserva_qr: reservaQr, fichas_drive: fichasDrive };
 const PUBLICAS = new Set(['instalado', 'setup', 'login', 'registro', 'recuperar', 'restablecer']);
 

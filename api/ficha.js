@@ -3,7 +3,7 @@ import { enviarFichasDrive } from './_fichasDrive.js';
 import { reservaCambio } from './_reservasDrive.js';
 import { db, ensureSchema, cors, body, clientIp, sendMail, esc, fmtFecha, emailShell } from './_lib.js';
 import { ensureBajadas } from './_bajadas.js';
-import { esAdmin } from './_auth.js';
+import { esAdmin, puede } from './_auth.js';
 
 const MAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const clip = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -49,7 +49,7 @@ export default async function handler(req, res) {
     // Admin: asignar una ficha a una salida (las fichas con reserva ya heredan la de su reserva) y a una balsa
     if (req.method === 'PATCH') {
       await ensureBajadas();
-      if (!(await esAdmin(req))) return res.status(401).json({ error: 'no autorizado' });
+      if (!(await puede(req, 'balsas'))) return res.status(401).json({ error: 'no autorizado' });
       const b = await body(req);
       const id = parseInt(b.id, 10);
       const [f] = id > 0 ? await q`select f.bajada_id, f.bote_id, r.bajada_id as rbajada from fichas f left join reservas r on r.id = f.reserva_id where f.id = ${id}` : [];

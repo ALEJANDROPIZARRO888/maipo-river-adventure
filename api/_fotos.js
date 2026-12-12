@@ -72,7 +72,16 @@ export function tipoImagen(buf) {
 }
 
 // El turno del conductor (o un admin) puede subir y enviar. Devuelve la bajada del turno.
-export async function bajadaDeTurno(q, yo, turnoId) {
+// Con { bajada } (sin turno): la recepción o un admin suben las fotos que tomó el chofer, eligiendo la salida.
+export async function bajadaDeTurno(q, yo, turnoId, bajadaId) {
+  if ((turnoId === undefined || turnoId === null || turnoId === '') && bajadaId !== undefined && bajadaId !== null && bajadaId !== '') {
+    if (!(yo.tipo === 'admin' || (Array.isArray(yo.permisos) && yo.permisos.includes('fotos'))))
+      throw Object.assign(new Error('Tu cuenta no tiene el permiso de subir fotos.'), { estado: 403 });
+    const bid = parseInt(bajadaId, 10);
+    const [b] = bid > 0 ? await q`select id as bajada_id, fecha::text as fecha, horario, tramo from bajadas where id = ${bid}` : [];
+    if (!b) throw Object.assign(new Error('La salida no existe.'), { estado: 404 });
+    return { ...b, id: null, funcion: null, recepcion: true };
+  }
   const id = parseInt(turnoId, 10);
   const [t] = id > 0 ? await q`select t.id, t.bajada_id, t.funcion, t.estado, t.trabajador_id, b.fecha::text as fecha, b.horario, b.tramo
     from turnos t join bajadas b on b.id = t.bajada_id where t.id = ${id}` : [];
@@ -80,6 +89,7 @@ export async function bajadaDeTurno(q, yo, turnoId) {
   return t;
 }
 export function puedeSubir(yo, t) {
+  if (t.recepcion) return yo.tipo === 'admin' || (Array.isArray(yo.permisos) && yo.permisos.includes('fotos'));
   return yo.tipo === 'admin' || (t.funcion === 'conductor' && ['aceptado', 'cerrado', 'pagado'].includes(t.estado));
 }
 

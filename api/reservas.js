@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { db, ensureSchema, cors, body, sendMail, planInfo, horaSalida, esc, fmtFecha, clp, emailShell, syncCupos } from './_lib.js';
-import { esAdmin } from './_auth.js';
+import { puede } from './_auth.js';
 import { reservaCambio } from './_reservasDrive.js';
 
 export default async function handler(req, res) {
@@ -11,7 +11,7 @@ export default async function handler(req, res) {
 
     // ---- Admin: listar reservas con progreso de fichas
     if (req.method === 'GET') {
-      if (!(await esAdmin(req))) return res.status(401).json({ error: 'no autorizado' });
+      if (!(await puede(req, 'reservas'))) return res.status(401).json({ error: 'no autorizado' });
       const rows = await q`
         select r.id, r.creada, r.token, r.nombre, r.telefono, r.correo, r.fecha::text as fecha,
                r.horario, r.personas, r.plan, r.tramo, r.monto, r.comentarios, r.estado, r.origen, r.grupo, r.qr_enviado_en,
@@ -22,7 +22,7 @@ export default async function handler(req, res) {
 
     // ---- Admin: cambiar estado (cancelar libera cupos en la planilla; reactivar los vuelve a ocupar)
     if (req.method === 'PATCH') {
-      if (!(await esAdmin(req))) return res.status(401).json({ error: 'no autorizado' });
+      if (!(await puede(req, 'reservas'))) return res.status(401).json({ error: 'no autorizado' });
       const b = await body(req);
       const ok = ['nueva', 'confirmada', 'cancelada', 'completada'];
       if (!b.id || !ok.includes(b.estado)) return res.status(400).json({ error: 'datos inválidos' });
@@ -63,7 +63,7 @@ export default async function handler(req, res) {
     }
 
     // ---- Admin: reserva manual (teléfono, WhatsApp, presencial) — ocupa cupos en la planilla
-    if (req.method === 'POST' && (await esAdmin(req))) {
+    if (req.method === 'POST' && (await puede(req, 'reservas'))) {
       const b = await body(req);
       const nombre = String(b.nombre || '').trim();
       const telefono = String(b.telefono || '').trim();

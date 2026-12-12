@@ -3,6 +3,7 @@ import { ensureApp, cuentaDe } from './_auth.js';
 import { ensureFotos, bajadaDeTurno, guardarFoto, albumPublico, MAX_BYTES } from './_fotos.js';
 
 // POST /api/fotos?turno=ID  (cuerpo: la foto, application/octet-stream; sesión de la app)  -> sube una foto al álbum
+// POST /api/fotos?bajada=ID (igual, para la recepción o un admin: fotos del chofer de esa salida)
 // GET  /api/fotos?a=TOKEN   (público)  -> datos del álbum para la página /fotos
 async function leerCuerpo(req) {
   if (Buffer.isBuffer(req.body)) return req.body;
@@ -26,7 +27,7 @@ export default async function handler(req, res) {
     if (req.method !== 'POST') return res.status(405).json({ error: 'método no permitido' });
     const yo = await cuentaDe(req);
     if (!yo) return res.status(401).json({ error: 'sesión no válida' });
-    const t = await bajadaDeTurno(q, yo, req.query && req.query.turno);
+    const t = await bajadaDeTurno(q, yo, req.query && req.query.turno, req.query && req.query.bajada);
     const r = await guardarFoto(q, yo, t, await leerCuerpo(req));
     return res.status(200).json(r);
   } catch (e) {

@@ -1,5 +1,5 @@
 import { db, cors, body } from './_lib.js';
-import { esAdmin } from './_auth.js';
+import { esAdmin, puede } from './_auth.js';
 import { ensureBajadas, materializar, salidasDe, TRAMOS, ESTADOS_EDITABLES } from './_bajadas.js';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -9,8 +9,9 @@ export default async function handler(req, res) {
   if (cors(req, res)) return;
   try {
     await ensureBajadas();
-    if (!(await esAdmin(req))) return res.status(401).json({ error: 'no autorizado' });
+    if (!(await puede(req, 'balsas'))) return res.status(401).json({ error: 'no autorizado' });
     const q = db();
+    const adm = await esAdmin(req);
 
     // ---- Salidas de un día (?fecha=) o de un rango (?desde=&hasta=), con reservas, balsas y fichas
     if (req.method === 'GET') {
@@ -26,6 +27,7 @@ export default async function handler(req, res) {
     // ---- Cambiar tramo, cupo, caudal, estado o el reparto de balsas de una salida
     if (req.method === 'PATCH') {
       const b = await body(req);
+      if (!adm && ['tramo', 'cupo', 'caudal_m3s', 'estado'].some(k => k in b)) return res.status(403).json({ error: 'Solo administración cambia tramo, cupo, caudal o estado de una salida.' });
       const id = parseInt(b.id, 10);
       const [s] = id > 0 ? await q`select id from bajadas where id = ${id}` : [];
       if (!s) return res.status(404).json({ error: 'la salida no existe' });

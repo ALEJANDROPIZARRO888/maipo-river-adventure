@@ -35,6 +35,15 @@ const S = {
 };
 const admin = () => !!S.cuenta && S.cuenta.tipo === 'admin';
 const esGuia = () => !!S.cuenta && S.cuenta.tipo === 'trabajador' && (S.cuenta.funciones || []).includes('guia');
+// Perfil Recepcionista: un trabajador con permisos de oficina (reservas, balsas, fotos). Un admin los tiene todos.
+const PERMISOS = ['reservas', 'balsas', 'fotos'];
+const permiso = p => admin() || (!!S.cuenta && (S.cuenta.permisos || []).includes(p));
+const recepcion = () => !admin() && !!S.cuenta && (S.cuenta.permisos || []).length > 0;
+const soloOficina = () => recepcion() && !(S.cuenta.funciones || []).length; // recepcionista que no baja al río
+const inicioRecep = () => permiso('reservas') ? 'reservas' : permiso('balsas') ? 'armar' : 'fotos';
+// Álbum de fotos: por turno del conductor ("123") o por salida, desde la recepción ("b45").
+const refAlbum = tid => String(tid).startsWith('b') ? { bajada: String(tid).slice(1) } : { turno: tid };
+const refAlbumPost = tid => String(tid).startsWith('b') ? { bajada_id: +String(tid).slice(1) } : { turno_id: +tid };
 
 async function pedir(method, url, body, opts = {}) {
   let r;
@@ -183,6 +192,13 @@ async function cargarVista() {
     d.turno = await get('turno', { id: v.slice(6) });
     const tt = d.turno.turno;
     d.album = tt.funcion === 'conductor' && ['aceptado', 'cerrado', 'pagado'].includes(tt.estado) ? await get('album', { turno: tt.id }) : null;
+    S.albumTid = tt.id;
+    return;
+  }
+  if (v.startsWith('fotos:')) {
+    const bid = v.slice(6); S.albumTid = 'b' + bid;
+    if (!d.fotos || !d.fotos.salidas.some(s => String(s.id) === bid)) d.fotos = await get('fotos_dia', { fecha: S.fecha || S.hoy });
+    d.album = await get('album', { bajada: bid });
     return;
   }
   if (v === 'perfil') return;
@@ -195,7 +211,10 @@ async function cargarVista() {
     else if (v === 'avisos') d.avisos = await get('avisos');
     else if (v === 'respaldos') d.respaldos = await get('respaldos');
   } else {
-    if (v === 'inicio') {
+    if (v === 'reservas' && permiso('reservas')) d.reservas = (await leer('/api/reservas')).reservas;
+    else if (v === 'armar' && permiso('balsas')) d.dia = await get('dia', { fecha: S.fecha });
+    else if (v === 'fotos' && permiso('fotos')) d.fotos = await get('fotos_dia', { fecha: S.fecha });
+    else if (v === 'inicio') {
       const [a, b] = rango(S.periodo);
       // Desde hace 14 días: así una bajada que se aceptó y no se cerró sigue apareciendo hasta que se cierra.
       [d.turnos, d.periodo] = await Promise.all([get('turnos', { desde: sumaDias(S.hoy, -14), hasta: sumaDias(S.hoy, 30) }), get('turnos', { desde: a, hasta: b })]);
@@ -212,6 +231,7 @@ async function refrescar(forzar) {
   try {
     const y = await get('yo');
     S.cuenta = y.cuenta; S.hoy = y.hoy; if (!S.fecha) S.fecha = y.hoy;
+    if (S.vista === 'inicio' && soloOficina()) S.vista = inicioRecep(); // la recepción sin turnos entra a su primera pestaña
     if (y.avisos > S.avisos && S.avisos >= 0 && S.vista !== 'avisos') {
       const u = (await get('avisos')).avisos.find(a => !a.leido); if (u) aviso(u.titulo, u.cuerpo || '', u.ruta || '');
     }
@@ -243,15 +263,17 @@ function ponerVivo() { const v = $('.vivo'); if (v) { v.classList.toggle('off', 
 // ------------------------------------------------------------------ vistas: piezas comunes
 function cabecera() {
   const c = S.cuenta, ini = c.nombre.split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase();
-  return `<header><div class="marca">Maipo River<small>${admin() ? 'Administración' : (c.funciones || []).map(f => FN_C[f]).join(' · ')} · ${esc(c.nombre.split(' ')[0])}</small></div>
+  return `<header><div class="marca">Maipo River<small>${admin() ? 'Administración' : [...(c.funciones || []).map(f => FN_C[f]), ...(recepcion() ? ['Recepción'] : [])].join(' · ')} · ${esc(c.nombre.split(' ')[0])}</small></div>
     <span class="vivo${S.online ? '' : ' off'}"><i></i>${S.online ? 'En vivo' : 'Sin conexión'}</span>
     ${admin() ? `<button class="ib txt" data-a="ir" data-v="avisos" aria-label="Avisos${S.avisos > 0 ? ': ' + S.avisos + ' sin leer' : ''}">Avisos${S.avisos > 0 ? `<span class="n">${S.avisos}</span>` : ''}</button>` : ''}
     <button class="ib av" data-a="ir" data-v="perfil" aria-label="Mi perfil">${esc(ini)}</button></header>${S.offline ? '<div class="off-banner" role="status">Sin señal: mostrando lo último que viste</div>' : ''}`;
 }
+const menuRecep = () => [...(permiso('reservas') ? [['reservas', 'Reservas']] : []), ...(permiso('balsas') ? [['armar', 'Balsas']] : []), ...(permiso('fotos') ? [['fotos', 'Fotos']] : [])];
 function menu() {
   const items = admin() ? [['inicio', 'Inicio'], ['armar', 'Armar'], ['reservas', 'Reservas'], ['equipo', 'Equipo'], ['pagos', 'Pagos']]
-    : [['inicio', 'Inicio'], ['agenda', 'Agenda'], ...(esGuia() ? [['videos', 'Videos']] : []), ['pagos', 'Pagos'], ['avisos', 'Avisos']];
-  const base = S.vista.startsWith('turno:') ? 'inicio' : S.vista;
+    : soloOficina() ? [...menuRecep(), ['avisos', 'Avisos']]
+    : [['inicio', 'Inicio'], ['agenda', 'Agenda'], ...menuRecep(), ...(esGuia() && !recepcion() ? [['videos', 'Videos']] : []), ['pagos', 'Pagos'], ['avisos', 'Avisos']];
+  const base = S.vista.startsWith('turno:') ? 'inicio' : S.vista.startsWith('fotos:') ? 'fotos' : S.vista;
   return `<nav aria-label="Secciones">${items.map(([v, t]) => `<button data-a="ir" data-v="${v}" aria-current="${base === v}">${t}${!admin() && v === 'avisos' && S.avisos > 0 ? `<span class="n">${S.avisos}</span>` : ''}</button>`).join('')}</nav>`;
 }
 const errBox = () => S.error ? `<div class="err" role="alert">${esc(S.error)}</div>` : '';
@@ -259,7 +281,7 @@ const cargandoTxt = '<p class="muted" role="status">Cargando…</p>';
 
 // Consejos de primer uso: 3 pasos, se cierran una vez y no vuelven.
 function consejo() {
-  const k = 'mra_tip_' + (admin() ? 'a' : 't'); if (store.get(k)) return '';
+  const k = 'mra_tip_' + (admin() ? 'a' : 't'); if (store.get(k) || soloOficina()) return '';
   const pasos = admin()
     ? ['En <b>Equipo</b> agrega a tu gente: cada persona recibe su usuario y clave.', 'Cuando llega una reserva te avisamos. En <b>Armar</b> toca <b>Armar automáticamente</b>.', 'Revisa y toca <b>Avisar al equipo</b>: cada persona recibe su solicitud en el celular.']
     : ['Cuando el administrador te asigne una bajada, <b>te llega un aviso</b> al celular.', 'Toca <b>Aceptar</b> o <b>No puedo</b>. Si aceptas, se abre tu turno con la lista de tu bote.', 'Al terminar, <b>cierra la bajada</b> en tu turno: así queda sumada a tu pago.'];
@@ -777,7 +799,22 @@ function pasos(s) {
   return { lista: [p1, p2, p3], pend, sinGuia: sinGuia.length, faltaEquipo: cubiertos < req.length, sinBote: s.fichas > 0 && s.sinBote.length > 0, nadie: !s.puestos.some(p => p.turno) };
 }
 const ICONO = { ok: '✓', falta: '!', espera: '…' };
+// Recepción: reparte pasajeros en las balsas. El personal y el aviso al equipo los maneja administración.
+function salidaBalsas(s) {
+  const tr = Object.entries(s.porTramo);
+  return `<div class="card${s.estado === 'suspendida' ? ' cancelada' : ''}">
+    <div class="head"><b>${esc(s.horario)} · ${esc(s.tramoEtiqueta || (tr.length > 1 ? 'Bajada mixta' : 'Tramo por confirmar'))}</b><span class="tag st-${esc(s.estado)}">${esc(s.estado)}</span></div>
+    <div><b>${s.reservadas}</b> de ${s.cupo} cupos · ${plural(s.fichas, 'ficha', 'fichas')}${s.sinBote.length ? ` · <b>${plural(s.sinBote.length, 'sin balsa', 'sin balsa')}</b>` : ''}</div>
+    <div class="bar"><i style="width:${Math.min(100, s.reservadas / s.cupo * 100)}%"></i></div>
+    ${s.alertas.includes('sobrecupo') ? '<div class="warn">Hay más personas reservadas que cupos en esta bajada.</div>' : ''}
+    ${s.fichas ? `<div class="row"><button class="${s.sinBote.length ? 'grande' : 'ghost'}" data-a="auto" data-sid="${s.id}">${s.sinBote.length ? 'Repartir pasajeros automáticamente' : 'Repartir de nuevo automáticamente'}</button></div>`
+      : '<p class="muted small">Aún no llegan fichas: cada pasajero la llena desde su correo o el QR de la base.</p>'}
+    ${s.botes.map(b => `<div style="margin:8px 0 2px"><b>${esc(b.nombre)}</b> · ${b.fichas.length} de ${b.capacidad}</div>${b.fichas.length ? b.fichas.map(f => filaFicha(f, s)).join('') : '<div class="muted small">Nadie asignado todavía.</div>'}`).join('')}
+    ${s.sinBote.length ? `<div style="margin:10px 0 2px"><b>Sin balsa (${s.sinBote.length})</b></div>${s.sinBote.map(f => filaFicha(f, s)).join('')}` : ''}
+  </div>`;
+}
 function salidaArmar(s) {
+  if (!admin()) return salidaBalsas(s);
   const nec = new Set(s.balsasNecesarias), pa = pasos(s);
   const puesto = p => { const t = p.turno, opc = p.funcion === 'guia' && !nec.has(p.bote_id);
     return `<div class="row between" style="margin:6px 0"><span>${esc(FN_C[p.funcion])} · ${esc(p.etiqueta)}${opc ? ' <span class="muted small">(sin pasajeros: opcional)</span>' : ''}${t ? ` <span class="tag st-${esc(t.estado)}">${esc(ESTADO[t.estado])}</span>` : ''}</span>${selPersonal(s, p)}</div>`; };
@@ -805,7 +842,7 @@ function salidaArmar(s) {
 }
 function vArmar() {
   const d = S.d.dia; if (!d) return cargandoTxt;
-  return `<h1>Armar bajadas</h1>
+  return `<h1>${admin() ? 'Armar bajadas' : 'Balsas del día'}</h1>${admin() ? '' : '<p class="muted small">Reparte a los pasajeros en las balsas. El equipo de cada bajada lo arma administración.</p>'}
     <div class="row"><button class="ghost" data-a="dia" data-n="-1" aria-label="Día anterior">‹</button><input type="date" id="fdia" value="${esc(S.fecha)}" style="flex:1;min-width:140px" data-c="fecha" aria-label="Fecha"><button class="ghost" data-a="dia" data-n="1" aria-label="Día siguiente">›</button><button class="ghost" data-a="dia" data-n="0">Hoy</button></div>
     ${errBox()}
     ${d.salidas.length ? d.salidas.map(salidaArmar).join('') : `<p class="muted">No hay bajadas el ${esc(fdate(S.fecha))}. Aparecen solas cuando llega una reserva de rafting.</p>`}
@@ -870,8 +907,9 @@ function vEquipo() {
   const l = S.equipo, nuevo = S.clave;
   const card = c => `<div class="card" style="${c.activa ? '' : 'opacity:.6'}"><div class="head"><b>${esc(c.nombre)}</b><span>${c.es_maestra ? '<span class="pill">Maestra</span> ' : ''}${c.tipo === 'admin' ? `<span class="pill">${c.verificada ? 'Verificada' : 'Sin verificar'}</span>` : ''}${c.activa ? '' : ' <span class="tag st-cancelada">de baja</span>'}</span></div>
     <div class="muted small">@${esc(c.usuario)}${c.correo ? ' · ' + esc(c.correo) : ''}${c.telefono ? ' · ' + esc(c.telefono) : ''}</div>
-    ${c.tipo === 'trabajador' ? `<div class="chips" style="margin-top:8px">${Object.keys(FN).map(f => `<button class="chip" aria-pressed="${c.funciones.includes(f)}" data-a="fn" data-id="${c.id}" data-f="${f}">${esc(FN_C[f])}</button>`).join('')}</div>
-      <div class="muted small">${plural(c.mes, 'bajada', 'bajadas')} este mes · ${plural(c.carga, 'acumulada', 'acumuladas')}</div>` : ''}
+    ${c.tipo === 'trabajador' ? `<div class="chips" style="margin-top:8px">${Object.keys(FN).map(f => `<button class="chip" aria-pressed="${c.funciones.includes(f)}" data-a="fn" data-id="${c.id}" data-f="${f}">${esc(FN_C[f])}</button>`).join('')}<button class="chip" aria-pressed="${(c.permisos || []).length > 0}" data-a="recep" data-id="${c.id}" title="Reservas, reparto de balsas y fotos del chofer">Recepcionista</button></div>
+      ${(c.permisos || []).length ? '<div class="muted small">Recepción: puede reservar, repartir pasajeros en las balsas y subir las fotos del chofer.</div>' : ''}
+      ${c.funciones.length ? `<div class="muted small">${plural(c.mes, 'bajada', 'bajadas')} este mes · ${plural(c.carga, 'acumulada', 'acumuladas')}</div>` : ''}` : ''}
     <div class="row">${c.es_maestra ? '' : `<button class="ghost" data-a="baja" data-id="${c.id}" data-on="${c.activa ? 0 : 1}" data-n="${esc(c.nombre)}">${c.activa ? 'Dar de baja' : 'Reactivar'}</button>`}
       <button class="ghost" data-a="reset" data-id="${c.id}" data-n="${esc(c.nombre)}">Nueva clave</button>
       ${c.tipo === 'admin' && S.cuenta.es_maestra && !c.es_maestra ? `<button class="ghost" data-a="verificar" data-id="${c.id}" data-on="${c.verificada ? 0 : 1}">${c.verificada ? 'Quitar verificación' : 'Verificar'}</button>` : ''}</div></div>`;
@@ -886,7 +924,8 @@ function vEquipo() {
       <form data-f="nuevoMiembro"><label for="nm-nombre">Nombre completo</label><input id="nm-nombre" name="nombre" required autocomplete="off">
         <div class="grid2"><div><label for="nm-tel">Teléfono</label><input id="nm-tel" name="telefono" inputmode="tel"></div><div><label for="nm-mail">Correo</label><input id="nm-mail" name="correo" type="email"></div></div>
         ${S.cuenta.es_maestra ? `<label for="nm-tipo">Tipo de cuenta</label><select id="nm-tipo" name="tipo"><option value="trabajador">Trabajador</option><option value="admin">Administración (socio)</option></select>` : ''}
-        <label>Funciones que puede cumplir</label><div class="chips">${chipsFn}</div>
+        <label>Funciones que puede cumplir</label><div class="chips">${chipsFn}<label class="chip"><input type="checkbox" name="recep" value="1"> Recepcionista</label></div>
+        <div class="muted small">Recepcionista: puede reservar, repartir pasajeros en las balsas y subir las fotos que toma el chofer. No necesita otra función.</div>
         <div class="row"><button type="submit">Crear acceso</button></div></form></details>
     ${pendientesHtml(l.filter(c => c.pendiente))}
     <h2>Trabajadores</h2>${l.filter(c => c.tipo === 'trabajador' && !c.pendiente).map(card).join('') || '<p class="muted">Aún no hay trabajadores. Agrega el primero arriba.</p>'}
@@ -1047,7 +1086,7 @@ async function reducirFoto(file) {
 function subirUna(tid, blob, onPct) {
   return new Promise((ok, ko) => {
     const x = new XMLHttpRequest();
-    x.open('POST', '/api/fotos?turno=' + encodeURIComponent(tid));
+    const ref = refAlbum(tid); x.open('POST', '/api/fotos?' + (ref.bajada ? 'bajada=' + encodeURIComponent(ref.bajada) : 'turno=' + encodeURIComponent(tid)));
     x.setRequestHeader('Authorization', 'Bearer ' + S.token); x.setRequestHeader('Content-Type', 'application/octet-stream');
     x.upload.onprogress = e => { if (e.lengthComputable) onPct(e.loaded / e.total); };
     x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch {} x.status === 200 ? ok(j) : ko(Object.assign(new Error(j.error || 'No se pudo subir la foto.'), { estado: x.status })); };
@@ -1069,10 +1108,32 @@ async function subirFotos(tid, files) {
     S.subida.hechas++; S.subida.pct = Math.round(S.subida.hechas / S.subida.total * 100); marca();
   }
   S.subida = null;
-  try { S.d.album = await get('album', { turno: tid }); } catch {}
+  try { S.d.album = await get('album', refAlbum(tid)); } catch {}
   if (fallas.length) S.error = `${plural(fallas.length, 'foto no se subió', 'fotos no se subieron')}: ${[...new Set(fallas)].join(' ')}`;
   else aviso('Fotos subidas', `${plural(files.length, 'foto lista', 'fotos listas')}. Revisa la vista previa y envíalas.`);
   render();
+}
+
+// ---- Fotos (recepción): el chofer entrega las fotos y aquí se suben a la salida y se envían de regalo a los pasajeros
+function vFotos() {
+  const d = S.d.fotos; if (!d) return cargandoTxt;
+  return `<h1>Fotos del descenso</h1><p class="muted small">Elige la salida y sube las fotos que tomó el chofer. A cada pasajero le llega su enlace de regalo.</p>
+    <div class="row"><button class="ghost" data-a="dia" data-n="-1" aria-label="Día anterior">‹</button><input type="date" id="fdia" value="${esc(S.fecha)}" style="flex:1;min-width:140px" data-c="fecha" aria-label="Fecha"><button class="ghost" data-a="dia" data-n="1" aria-label="Día siguiente">›</button><button class="ghost" data-a="dia" data-n="0">Hoy</button></div>
+    ${errBox()}
+    ${d.salidas.length ? d.salidas.map(s => `<div class="card tocable" data-a="ir" data-v="fotos:${s.id}" role="button" tabindex="0">
+      <div class="head"><b>${esc(s.horario)} · ${esc(s.tramo || 'Tramo por confirmar')}</b><span class="tag">${s.album.enviado ? 'Enviadas' : s.album.total ? 'Sin enviar' : 'Sin fotos'}</span></div>
+      <div class="small">${plural(s.reservadas, 'pasajero', 'pasajeros')}${s.chofer ? ' · chofer: ' + esc(s.chofer) : ''}</div>
+      <div class="muted small">${s.album.total ? plural(s.album.total, 'foto subida', 'fotos subidas') : 'Sin fotos todavía'}${s.album.enviado ? ' · enviadas a ' + plural(s.album.enviado_a || 0, 'pasajero', 'pasajeros') : ''}</div>
+      <div class="row"><span class="tag">${s.album.total ? 'Ver y enviar ›' : 'Subir fotos ›'}</span></div></div>`).join('')
+    : `<p class="muted">No hay bajadas el ${esc(fdate(S.fecha))}.</p>`}`;
+}
+function vFotoSalida() {
+  const bid = S.vista.slice(6), s = S.d.fotos && S.d.fotos.salidas.find(x => String(x.id) === bid);
+  if (!S.d.album) return cargandoTxt;
+  return `<div class="row"><button class="ghost" data-a="ir" data-v="fotos">‹ Volver</button></div>
+    <h1>${s ? esc(fdate(S.d.fotos.fecha)) + ' · ' + esc(s.horario) : 'Fotos de la salida'}</h1>
+    ${s ? `<div class="muted small">${esc(s.tramo || 'Tramo por confirmar')} · ${plural(s.reservadas, 'pasajero', 'pasajeros')}${s.chofer ? ' · chofer: ' + esc(s.chofer) : ''}</div>` : ''}${errBox()}
+    ${bloqueAlbum({ id: 'b' + bid, funcion: 'conductor' })}`;
 }
 
 // ---- Perfil
@@ -1175,8 +1236,9 @@ function render() {
   if (v === 'perfil') cuerpo = vPerfil();
   else if (v === 'avisos') cuerpo = vAvisos();
   else if (v.startsWith('turno:')) cuerpo = vTurno();
+  else if (v.startsWith('fotos:')) cuerpo = vFotoSalida();
   else if (admin()) cuerpo = ({ inicio: vInicioAdmin, armar: vArmar, reservas: vReservas, equipo: vEquipo, pagos: vPagosAdmin, respaldos: vRespaldos })[v]();
-  else cuerpo = ({ inicio: vInicioTrab, agenda: vAgenda, pagos: vPagosTrab, videos: vVideos })[v]();
+  else cuerpo = (({ inicio: vInicioTrab, agenda: vAgenda, pagos: vPagosTrab, videos: vVideos, reservas: vReservas, armar: vArmar, fotos: vFotos })[v] || vInicioTrab)();
   const y = window.scrollY, escritos = S.vistaPintada === v ? valoresEscritos() : {}; // solo si sigue en la misma pantalla
   raiz.innerHTML = cabecera() + `<main id="vista">${cuerpo}</main>` + menu();
   restaurarValores(escritos); S.vistaPintada = v;
@@ -1185,22 +1247,24 @@ function render() {
   ponerBadge(S.avisos);
 }
 function ir(v) {
-  S.vista = v; S.error = ''; if (v === 'armar' && !S.fecha) S.fecha = S.hoy;
+  if (v === 'inicio' && soloOficina()) v = inicioRecep();
+  if ((v === 'reservas' && !permiso('reservas')) || (v === 'armar' && !permiso('balsas')) || ((v === 'fotos' || v.startsWith('fotos:')) && !permiso('fotos'))) v = soloOficina() ? inicioRecep() : 'inicio';
+  S.vista = v; S.error = ''; if ((v === 'armar' || v === 'fotos') && !S.fecha) S.fecha = S.hoy;
   S.d = { ...S.d, dia: v === 'armar' ? null : S.d.dia };
   window.scrollTo(0, 0); render(); refrescar(true);
 }
 // Cada aviso lleva a su pantalla: turno:<id> · armar:<fecha> · reservas · pagos · agenda · avisos · inicio
-const SOLO_ADMIN = new Set(['armar', 'reservas', 'equipo']), SOLO_TRAB = new Set(['agenda']);
+const SOLO_ADMIN = new Set(['equipo']), SOLO_TRAB = new Set(['agenda']);
 function irRuta(r) {
   if (!r || !S.cuenta) return;
   const [k, arg] = r.split(':');
-  if (k === 'armar') { if (!admin()) return ir('inicio'); S.fecha = /^\d{4}-\d{2}-\d{2}$/.test(arg) ? arg : S.hoy; return ir('armar'); }
+  if (k === 'armar') { if (!permiso('balsas')) return ir('inicio'); S.fecha = /^\d{4}-\d{2}-\d{2}$/.test(arg) ? arg : S.hoy; return ir('armar'); }
   if (k === 'turno') return /^\d+$/.test(arg || '') ? ir('turno:' + arg) : ir('inicio');
   if (SOLO_ADMIN.has(k) && !admin()) return ir('inicio');
   if (SOLO_TRAB.has(k) && admin()) return ir('inicio');
   if (k === 'respaldos') return admin() ? ir('respaldos') : ir('inicio');
   if (k === 'videos') return admin() ? ir('inicio') : ir('videos');
-  if (['inicio', 'reservas', 'equipo', 'pagos', 'agenda', 'avisos'].includes(k)) return ir(k);
+  if (['inicio', 'reservas', 'equipo', 'pagos', 'agenda', 'avisos', 'fotos'].includes(k)) return ir(k);
   ir('inicio');
 }
 
@@ -1208,7 +1272,7 @@ function irRuta(r) {
 const A = {
   ir: el => ir(el.dataset.v),
   armarDia: el => { S.fecha = el.dataset.f; ir('armar'); },
-  dia: el => { const n = +el.dataset.n; S.fecha = n === 0 ? S.hoy : sumaDias(S.fecha, n); S.d.dia = null; render(); refrescar(true); },
+  dia: el => { const n = +el.dataset.n; S.fecha = n === 0 ? S.hoy : sumaDias(S.fecha, n); S.d.dia = null; S.d.fotos = null; render(); refrescar(true); },
   periodo: el => { S.periodo = el.dataset.p; refrescar(true); },
   salir: async () => { await desvincularPush(); cerrarSesion(); },
   copiar: async el => {
@@ -1259,12 +1323,12 @@ const A = {
   fotosLuego: () => { S.pedirFotos = false; render(); },
   borrarFoto: async el => {
     if (!(await dialogo({ titulo: '¿Quitar esta foto?', si: 'Quitar', no: 'Volver' }))) return;
-    S.d.album = await post('album_borrar', { turno_id: S.d.turno.turno.id, foto_id: +el.dataset.id }); render();
+    S.d.album = await post('album_borrar', { ...refAlbumPost(S.albumTid), foto_id: +el.dataset.id }); render();
   },
   enviarAlbum: async el => {
     const a = S.d.album;
     if (!(await dialogo({ titulo: `¿Enviar las fotos a ${plural(a.destinatarios, 'pasajero', 'pasajeros')}?`, texto: 'Cada pasajero de la salida recibe el correo con el enlace. Se envía una sola vez.', si: 'Enviar', no: 'Volver' }))) return;
-    const r = await post('album_enviar', { turno_id: +el.dataset.tid });
+    const r = await post('album_enviar', refAlbumPost(el.dataset.tid));
     S.d.album = r.album; aviso('Fotos enviadas', `${plural(r.enviados, 'correo enviado', 'correos enviados')} de ${r.destinatarios}.`); render();
   },
   exportarZip: async () => {
@@ -1310,7 +1374,8 @@ const A = {
   },
   auto: async el => {
     const r = await ejecutar(() => post('autodistribuir', { bajada_id: +el.dataset.sid }));
-    if (r) aviso('Listo', `${plural(r.distribuidos, 'pasajero repartido', 'pasajeros repartidos')} · ${plural(r.asignados, 'puesto cubierto', 'puestos cubiertos')}${r.sinPersonal.length ? ' · falta: ' + r.sinPersonal.join(', ') : ''}${r.sobran ? ' · ' + plural(r.sobran, 'pasajero no cabe', 'pasajeros no caben') : ''}`);
+    if (r && !admin()) aviso('Listo', `${plural(r.distribuidos, 'pasajero repartido', 'pasajeros repartidos')}${r.sobran ? ' · ' + plural(r.sobran, 'pasajero no cabe', 'pasajeros no caben') : ''}`);
+    else if (r) aviso('Listo', `${plural(r.distribuidos, 'pasajero repartido', 'pasajeros repartidos')} · ${plural(r.asignados, 'puesto cubierto', 'puestos cubiertos')}${r.sinPersonal.length ? ' · falta: ' + r.sinPersonal.join(', ') : ''}${r.sobran ? ' · ' + plural(r.sobran, 'pasajero no cabe', 'pasajeros no caben') : ''}`);
   },
   publicar: async el => {
     const id = +el.dataset.sid;
@@ -1343,8 +1408,13 @@ const A = {
   fn: async el => {
     const c = S.equipo.find(x => x.id === +el.dataset.id), f = el.dataset.f;
     const nuevas = c.funciones.includes(f) ? c.funciones.filter(x => x !== f) : [...c.funciones, f];
-    if (!nuevas.length) { S.error = 'Debe tener al menos una función.'; render(); return; }
+    if (!nuevas.length && !(c.permisos || []).length) { S.error = 'Debe tener al menos una función o el perfil Recepcionista.'; render(); return; }
     await ejecutar(() => post('equipo_editar', { id: c.id, funciones: nuevas }));
+  },
+  recep: async el => {
+    const c = S.equipo.find(x => x.id === +el.dataset.id), on = !(c.permisos || []).length;
+    if (!on && !c.funciones.length) { S.error = `${c.nombre} quedaría sin funciones: agrégale una función antes de quitarle Recepcionista.`; render(); return; }
+    await ejecutar(() => post('equipo_editar', { id: c.id, permisos: on ? PERMISOS : [] }), on ? `${c.nombre} ahora es Recepcionista` : 'Perfil Recepcionista quitado');
   },
   baja: async el => {
     const on = el.dataset.on === '1';
@@ -1375,7 +1445,7 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card.tocable')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('change', e => {
   const t = e.target, c = t.dataset.c; if (!c) return;
-  if (c === 'fecha') { if (t.value) { S.fecha = t.value; S.d.dia = null; render(); refrescar(true); } return; }
+  if (c === 'fecha') { if (t.value) { S.fecha = t.value; S.d.dia = null; S.d.fotos = null; render(); refrescar(true); } return; }
   if (c === 'ck') { const id = t.dataset.id, l = new Set(marcas(id)); t.checked ? l.add(+t.dataset.i) : l.delete(+t.dataset.i); store.set('mra_ck_' + id, JSON.stringify([...l])); return; }
   const hacer = { puesto: () => ejecutar(() => post('asignar', { bajada_id: +t.dataset.sid, puesto: t.dataset.p, trabajador_id: t.value ? +t.value : null })),
     bote: () => ejecutar(() => pedir('PATCH', '/api/ficha', { id: +t.dataset.fid, bote_id: t.value ? +t.value : null })),
@@ -1430,7 +1500,7 @@ document.addEventListener('submit', e => {
       if (k === 'caudalAjuste') { S.caudal = await post('caudal_config', { ajuste: { valor: d.valor, nota: d.nota } }); S.caudalAt = Date.now(); aviso('Caudal corregido para hoy'); render(); return; }
       if (k === 'umbrales') { S.caudal = await post('caudal_config', { umbrales: { estacion: d.estacion, bajo: d.bajo, alto: d.alto, critico: d.critico } }); S.caudalAt = Date.now(); aviso('Umbrales guardados'); render(); return; }
       if (k === 'nuevoMiembro') {
-        const r = await post('equipo_crear', { nombre: d.nombre, telefono: d.telefono, correo: d.correo, tipo: d.tipo || 'trabajador', funciones: fn });
+        const r = await post('equipo_crear', { nombre: d.nombre, telefono: d.telefono, correo: d.correo, tipo: d.tipo || 'trabajador', funciones: fn, permisos: d.recep && (d.tipo || 'trabajador') === 'trabajador' ? PERMISOS : [] });
         S.clave = { nombre: d.nombre, usuario: r.usuario, clave: r.clave, correoEnviado: r.correoEnviado }; await refrescar(true); window.scrollTo(0, 0); return;
       }
       if (k === 'perfil') {

@@ -60,6 +60,8 @@ export function ensureApp() {
       // Autoregistro: la cuenta nace inactiva y pendiente hasta que un admin la aprueba en Equipo.
       q`alter table cuentas add column if not exists pendiente boolean not null default false`,
       q`alter table cuentas add column if not exists registrada timestamptz`,
+      // Permisos extra de un trabajador (perfil Recepcionista): 'reservas', 'balsas', 'fotos'. Un admin los tiene todos.
+      q`alter table cuentas add column if not exists permisos text[] not null default '{}'`,
       q`create index if not exists avisos_cuenta on avisos (cuenta_id, id desc)`,
       // Un teléfono que activó los avisos = una suscripción (dirección del servicio de push del navegador + llaves).
       q`create table if not exists push_subs (
@@ -148,7 +150,7 @@ export async function cuentaDe(req) {
   if (dado.length !== esperado.length || !timingSafeEqual(dado, esperado)) return null;
   let d; try { d = JSON.parse(Buffer.from(p, 'base64url').toString()); } catch { return null; }
   if (!(d.e > Date.now())) return null;
-  const [c] = await db()`select id, tipo, usuario, nombre, correo, telefono, es_maestra, verificada, funciones, activa, right(pass_hash, 10) as v
+  const [c] = await db()`select id, tipo, usuario, nombre, correo, telefono, es_maestra, verificada, funciones, permisos, activa, right(pass_hash, 10) as v
     from cuentas where id = ${d.c}`;
   if (!c || !c.activa || c.v !== d.v) return null;
   delete c.v;
@@ -159,6 +161,15 @@ export async function cuentaDe(req) {
 // (Publicar bajadas es aparte: exige una cuenta admin verificada.)
 export async function esAdmin(req) {
   if (esToken(req)) { const c = await cuentaDe(req); return !!c && c.tipo === 'admin'; }
+  return isAdmin(req);
+}
+
+// Permisos del perfil Recepcionista. Un admin los tiene todos; un trabajador, solo los que le dio un admin en Equipo.
+export const PERMISOS = ['reservas', 'balsas', 'fotos'];
+export const tienePermiso = (c, p) => !!c && (c.tipo === 'admin' || (Array.isArray(c.permisos) && c.permisos.includes(p)));
+// Como esAdmin, pero también deja pasar a la cuenta de trabajador que tiene ese permiso.
+export async function puede(req, permiso) {
+  if (esToken(req)) return tienePermiso(await cuentaDe(req), permiso);
   return isAdmin(req);
 }
 

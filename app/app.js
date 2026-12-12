@@ -329,6 +329,20 @@ function crearEstructura() {
 
 // ---- hojas
 function letra(n) { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+// Separador de argumentos: en planillas en español (y otros idiomas con coma decimal) Sheets usa ";" en vez de ",".
+// Se prueba una vez con una fórmula de dos argumentos y se adaptan las comas que están fuera de comillas.
+function separador(hoja) {
+  const c = hoja.getRange(hoja.getMaxRows(), hoja.getMaxColumns());
+  c.setFormula('=SUM(1,2)'); SpreadsheetApp.flush();
+  const ok = c.getValue() === 3; c.clearContent();
+  return ok ? ',' : ';';
+}
+function adaptar(f, sep) {
+  if (sep === ',') return f;
+  let out = '', dentro = false;
+  for (let i = 0; i < f.length; i++) { const ch = f.charAt(i); if (ch === '"') dentro = !dentro; out += (ch === ',' && !dentro) ? sep : ch; }
+  return out;
+}
 // Columnas que deben quedar como texto: si no, Sheets toma "11:00" como hora y "12-17" como fecha y las tablas del Resumen fallan.
 const TEXTO = /^(Horario|Creada [(]hora[)]|Registrada [(]hora[)]|Rango de edad|Mes|Teléfono)$/;
 function encabezar(hoja, columnas) {
@@ -419,6 +433,7 @@ function guardarFicha(d) {
 function armarResumen(ss) {
   const r = ss.getSheetByName('Resumen') || ss.insertSheet('Resumen', 0);
   r.clear(); r.getCharts().forEach(function (c) { r.removeChart(c); });
+  const SEP = separador(r);
   const C = '"';
   const cols = {};
   ['Pasajeros', 'Reservas'].forEach(function (n) {
@@ -454,7 +469,7 @@ function armarResumen(ss) {
   kpi.forEach(function (k, i) {
     const fila = 4 + Math.floor(i / 5) * 3, c = 1 + (i % 5) * 3;
     r.getRange(fila, c).setValue(k[0]).setFontColor('#5b6167');
-    r.getRange(fila + 1, c).setFormula(k[1]).setNumberFormat(k[2]).setFontSize(18).setFontWeight('bold').setFontColor(AZUL).setHorizontalAlignment('left');
+    r.getRange(fila + 1, c).setFormula(adaptar(k[1], SEP)).setNumberFormat(k[2]).setFontSize(18).setFontWeight('bold').setFontColor(AZUL).setHorizontalAlignment('left');
   });
 
   // Tablas (y gráfico para las principales)
@@ -490,13 +505,13 @@ function armarResumen(ss) {
   let fila = INICIO;
   if (tiene('Pasajeros', ['Día de la semana', 'Horario'])) {
     r.getRange(fila, 1).setValue('Pasajeros por día y horario').setFontWeight('bold').setFontColor(ACENTO);
-    r.getRange(fila + 1, 1).setFormula(consulta('Pasajeros', 'select ' + P['Día de la semana'] + ', count(' + P[COL_PASAJEROS[0]] + ') where ' + P['Día de la semana'] + " is not null and " + P['Día de la semana'] + " <> '' group by " + P['Día de la semana'] + ' pivot ' + P['Horario']));
+    r.getRange(fila + 1, 1).setFormula(adaptar(consulta('Pasajeros', 'select ' + P['Día de la semana'] + ', count(' + P[COL_PASAJEROS[0]] + ') where ' + P['Día de la semana'] + " is not null and " + P['Día de la semana'] + " <> '' group by " + P['Día de la semana'] + ' pivot ' + P['Horario']), SEP));
     fila += 11;
   }
   B.forEach(function (b, i) {
     const f = fila + Math.floor(i / 3) * ALTO, c = 1 + (i % 3) * 3;
     r.getRange(f, c).setValue(b.titulo).setFontWeight('bold').setFontColor(ACENTO);
-    r.getRange(f + 1, c).setFormula(b.formula);
+    r.getRange(f + 1, c).setFormula(adaptar(b.formula, SEP));
     if (b.moneda) r.getRange(f + 2, c + 1, ALTO - 3, 1).setNumberFormat('$#,##0');
     if (b.grafico) graficos.push({ titulo: b.titulo, rango: r.getRange(f + 1, c, ALTO - 2, 2) });
   });

@@ -45,8 +45,10 @@ ok('la ficha guarda la firma dibujada (solo PNG) y sin Drive queda pendiente');
 
 await post('respaldo_config', M, { url: '' });
 const clave = (await post('respaldo_config', M, { url: URL_OK })).json.clave;
+// Al conectar, las pendientes se envían solas (después de responder); el botón deja todo al día.
+assert.ok(await espera(() => recibido.filter(x => x.accion === 'ficha').length >= 2), 'al conectar se envían las fichas pendientes');
 let r = await post('fichas_drive', M);
-assert.equal(r.status, 200); assert.equal(r.json.enviadas, 2); assert.equal(r.json.pendientes, 0);
+assert.equal(r.status, 200); assert.equal(r.json.pendientes, 0);
 const e = recibido.find(x => x.accion === 'ficha' && x.id === f1.id);
 assert.equal(e.clave, clave); assert.equal(e.anio, '2026'); assert.equal(e.carpeta, '2026-12-20', 'carpeta = fecha de la salida');
 assert.match(e.archivo, new RegExp(`^F${f1.id} - Ana Pérez Soto$`));

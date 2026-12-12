@@ -268,24 +268,250 @@ function consejo() {
 
 
 // ---- Respaldos (admin): descargar todo en CSV y copia semanal a Google Drive (vía un Apps Script del dueño)
-const SCRIPT_DRIVE = clave => `// Conexión de la app Maipo River con tu Google Drive.
-//  - Respaldo semanal: una planilla por respaldo en "Respaldos Maipo River" (guarda las últimas 12).
-//  - Fichas de pasajeros: un PDF por ficha en "Fichas Maipo River/AAAA/AAAA-MM-DD" y una fila por ficha
-//    en la planilla "Registro de fichas — Maipo River" (una hoja por año) para la estadística.
+const SCRIPT_DRIVE = clave => `// Conexión de la app Maipo River con el Google Drive de la empresa.
+// Crea y mantiene esta estructura en "Mi unidad":
+//   RESPALDO SALIDAS/
+//     FICHA DE PASAJERO/AAAA/AAAA-MM-DD/   un PDF por ficha (fecha de la salida)
+//     RESERVAS/AAAA/MM - mes/              una planilla por día de salida (hojas Reservas y Pasajeros)
+//     Respaldos semanales/                 copia completa de la base cada lunes (guarda las últimas 12)
+//     ANÁLISIS SALIDAS — Maipo River       todas las reservas y pasajeros + Resumen con gráficos
+// Primera vez: elige la función crearEstructura arriba, toca Ejecutar y autoriza. Después publícalo como aplicación web.
 const CLAVE = '${clave}';
-const CARPETA = 'Respaldos Maipo River';
+const RAIZ = 'RESPALDO SALIDAS';
+const FICHAS = 'FICHA DE PASAJERO';
+const RESERVAS = 'RESERVAS';
+const RESPALDOS = 'Respaldos semanales';
+const ANALISIS = 'ANÁLISIS SALIDAS — Maipo River';
 const GUARDAR = 12;
-const FICHAS = 'Fichas Maipo River';
-const PLANILLA = 'Registro de fichas — Maipo River';
+const AZUL = '#1d2d3d', ACENTO = '#416180';
+// Títulos de columnas por defecto (la app manda los suyos en cada envío y estos se actualizan solos).
+const COL_RESERVAS = ['Reserva ID', 'Creada (fecha)', 'Creada (hora)', 'Fecha salida', 'Día de la semana', 'Mes', 'Horario', 'Tramo', 'Plan',
+  'Personas', 'Monto estimado (CLP)', 'Estado', 'Origen', 'Grupo o empresa', 'Fichas llenas', 'Fichas faltantes', 'Anticipación (días)'];
+const COL_PASAJEROS = ['Ficha ID', 'Registrada (fecha)', 'Registrada (hora)', 'Fecha salida', 'Día de la semana', 'Mes', 'Horario', 'Tramo',
+  'Origen', 'Grupo o empresa', 'Titular de la reserva', 'Nombre', 'Edad', 'Rango de edad', 'Menor de edad', 'Nacionalidad', 'Idioma en el río',
+  'Idioma de la ficha', 'Sabe nadar', 'Declara condición médica', 'Autoriza uso de imagen', 'Visitas (contando esta)', 'Balsa', 'PDF'];
 
 function doPost(e) {
   let d = {};
   try { d = JSON.parse(e.postData.contents); } catch (err) { return salida({ ok: false, error: 'json' }); }
   if (d.clave !== CLAVE) return salida({ ok: false, error: 'clave' });
-  if (d.prueba) { carpeta(); return salida({ ok: true, prueba: true }); }
-  if (d.accion === 'ficha') return salida(guardarFicha(d));
+  if (d.prueba) { crearEstructura(); return salida({ ok: true, prueba: true }); }
+  if (d.accion === 'ficha') return salida(conCandado(guardarFicha, d));
+  if (d.accion === 'reserva') return salida(conCandado(guardarReserva, d));
+  if (d.accion) return salida({ ok: false, error: 'accion' });
+  if (d.tablas) return salida(respaldo(d));
+  return salida({ ok: false, error: 'datos' });
+}
+function salida(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function conCandado(fn, d) {
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try { return fn(d); } finally { lock.releaseLock(); }
+}
+
+// ---- carpetas
+function sub(padre, nombre) {
+  const it = padre.getFoldersByName(nombre);
+  return it.hasNext() ? it.next() : padre.createFolder(nombre);
+}
+function estructura() {
+  const raiz = sub(DriveApp.getRootFolder(), RAIZ);
+  return { raiz: raiz, fichas: sub(raiz, FICHAS), reservas: sub(raiz, RESERVAS), respaldos: sub(raiz, RESPALDOS) };
+}
+// Ejecútala una vez desde el editor: crea las carpetas y la planilla de análisis vacía.
+function crearEstructura() {
+  const e = estructura();
+  const ss = analisis(e.raiz);
+  hojaCon(ss, 'Reservas', COL_RESERVAS);
+  hojaCon(ss, 'Pasajeros', COL_PASAJEROS);
+  armarResumen(ss);
+  return e.raiz.getUrl();
+}
+
+// ---- hojas
+function letra(n) { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+// Columnas que deben quedar como texto: si no, Sheets toma "11:00" como hora y "12-17" como fecha y las tablas del Resumen fallan.
+const TEXTO = /^(Horario|Creada [(]hora[)]|Registrada [(]hora[)]|Rango de edad|Mes|Teléfono)$/;
+function encabezar(hoja, columnas) {
+  hoja.getRange(1, 1, 1, columnas.length).setValues([columnas]).setFontWeight('bold').setBackground(AZUL).setFontColor('#ffffff').setWrap(true);
+  hoja.setFrozenRows(1);
+  columnas.forEach(function (t, i) { if (TEXTO.test(t)) hoja.getRange(2, i + 1, hoja.getMaxRows() - 1, 1).setNumberFormat('@'); });
+}
+// Devuelve la hoja con esos títulos (la crea o actualiza los títulos si la app agregó columnas). creada = true si es nueva.
+function hojaCon(ss, nombre, columnas) {
+  let hoja = ss.getSheetByName(nombre), creada = false;
+  if (!hoja) { hoja = ss.insertSheet(nombre); creada = true; }
+  const ancho = Math.max(hoja.getLastColumn(), 1);
+  const actuales = hoja.getRange(1, 1, 1, ancho).getValues()[0].filter(function (x) { return x !== ''; });
+  if (actuales.join('|') !== columnas.join('|')) { encabezar(hoja, columnas); if (!actuales.length) creada = true; }
+  return { hoja: hoja, creada: creada };
+}
+// Escribe la fila reemplazando la que tenga el mismo ID (columna colId); si no existe, la agrega al final.
+function guardarFila(hoja, colId, id, fila) {
+  const ultima = hoja.getLastRow();
+  if (ultima >= 2) {
+    const c = hoja.getRange(2, colId, ultima - 1, 1).createTextFinder(String(id)).matchEntireCell(true).findNext();
+    if (c) { hoja.getRange(c.getRow(), 1, 1, fila.length).setValues([fila]); return; }
+  }
+  hoja.getRange(ultima + 1, 1, 1, fila.length).setValues([fila]);
+}
+// Ordena por horario y luego por ID (columnas 1 y 2 de las hojas del día).
+function ordenar(hoja) {
+  const n = hoja.getLastRow();
+  if (n > 2) hoja.getRange(2, 1, n - 1, hoja.getLastColumn()).sort([{ column: 1, ascending: true }, { column: 2, ascending: true }]);
+}
+
+// ---- planilla de análisis
+function analisis(raiz) {
+  const it = raiz.getFilesByName(ANALISIS);
+  if (it.hasNext()) return SpreadsheetApp.open(it.next());
+  const ss = SpreadsheetApp.create(ANALISIS);
+  DriveApp.getFileById(ss.getId()).moveTo(raiz);
+  ss.getSheets()[0].setName('Resumen');
+  return ss;
+}
+
+// ---- planilla de cada día: RESERVAS/AAAA/MM - mes/AAAA-MM-DD (día)
+function libroDelDia(carpetaReservas, d) {
+  const carpeta = sub(sub(carpetaReservas, d.anio), d.mes);
+  const it = carpeta.getFilesByName(d.dia);
+  if (it.hasNext()) return SpreadsheetApp.open(it.next());
+  const ss = SpreadsheetApp.create(d.dia);
+  DriveApp.getFileById(ss.getId()).moveTo(carpeta);
+  ss.getSheets()[0].setName('Reservas');
+  return ss;
+}
+
+function guardarReserva(d) {
+  const e = estructura();
+  const ss = analisis(e.raiz);
+  const h = hojaCon(ss, 'Reservas', d.columnas);
+  guardarFila(h.hoja, 1, d.id, d.fila);
+  if (h.creada) armarResumen(ss);
+  const dia = libroDelDia(e.reservas, d);
+  const hd = hojaCon(dia, 'Reservas', d.columnasDia);
+  guardarFila(hd.hoja, 2, d.id, d.filaDia);
+  ordenar(hd.hoja);
+  return { ok: true, url: dia.getUrl() };
+}
+
+function guardarFicha(d) {
+  const e = estructura();
+  const carpeta = sub(sub(e.fichas, d.anio), d.carpeta);
+  const nombre = d.archivo + '.pdf';
+  const viejos = carpeta.getFilesByName(nombre);
+  while (viejos.hasNext()) viejos.next().setTrashed(true);
+  const pdf = Utilities.newBlob(d.html, 'text/html', d.archivo + '.html').getAs('application/pdf').setName(nombre);
+  const url = carpeta.createFile(pdf).getUrl();
+  const ss = analisis(e.raiz);
+  const h = hojaCon(ss, 'Pasajeros', d.columnas);
+  guardarFila(h.hoja, 1, d.id, d.fila.concat([url]));
+  if (h.creada) armarResumen(ss);
+  if (d.columnasDia && d.dia) {
+    const dia = libroDelDia(e.reservas, d);
+    const hd = hojaCon(dia, 'Pasajeros', d.columnasDia);
+    guardarFila(hd.hoja, 2, d.id, d.filaDia.concat([url]));
+    ordenar(hd.hoja);
+  }
+  return { ok: true, url: url };
+}
+
+// ---- hoja Resumen: indicadores, tablas por día, horario, edad, mes, etc. y gráficos. Se recalcula sola con cada fila nueva.
+function armarResumen(ss) {
+  const r = ss.getSheetByName('Resumen') || ss.insertSheet('Resumen', 0);
+  r.clear(); r.getCharts().forEach(function (c) { r.removeChart(c); });
+  const C = '"';
+  const cols = {};
+  ['Pasajeros', 'Reservas'].forEach(function (n) {
+    const h = ss.getSheetByName(n); cols[n] = {};
+    if (!h || h.getLastColumn() < 1) return;
+    h.getRange(1, 1, 1, h.getLastColumn()).getValues()[0].forEach(function (t, i) { cols[n][t] = letra(i + 1); });
+    cols[n]._fin = letra(h.getLastColumn());
+  });
+  const P = cols.Pasajeros, R = cols.Reservas;
+  const col = function (hoja, t) { return hoja + '!' + cols[hoja][t] + '2:' + cols[hoja][t]; };
+  const consulta = function (hoja, q) { return '=IFERROR(QUERY(' + hoja + '!A1:' + cols[hoja]._fin + ',' + C + q + C + ',1),' + C + 'Sin datos aún' + C + ')'; };
+  const tiene = function (hoja, lista) { return cols[hoja]._fin && lista.every(function (t) { return cols[hoja][t]; }); };
+
+  r.getRange('A1').setValue('ANÁLISIS DE SALIDAS — MAIPO RIVER ADVENTURE').setFontSize(16).setFontWeight('bold').setFontColor(AZUL);
+  r.getRange('A2').setValue('Se actualiza solo con cada reserva y ficha. Las hojas Reservas y Pasajeros las escribe la app: no cambies sus títulos. Para filtrar, usa Datos → Crear un filtro en esas hojas.').setFontColor('#5b6167');
+
+  // Indicadores
+  const kpi = [];
+  if (P._fin) {
+    kpi.push(['Pasajeros registrados', '=COUNTA(' + col('Pasajeros', COL_PASAJEROS[0]) + ')', '0']);
+    if (P['Edad']) kpi.push(['Edad promedio', '=IFERROR(ROUND(AVERAGE(' + col('Pasajeros', 'Edad') + '),1),' + C + C + ')', '0.0']);
+    if (P['Menor de edad']) kpi.push(['Menores de edad', '=COUNTIF(' + col('Pasajeros', 'Menor de edad') + ',' + C + 'Sí' + C + ')', '0']);
+    if (P['Sabe nadar']) kpi.push(['No saben nadar', '=COUNTIF(' + col('Pasajeros', 'Sabe nadar') + ',' + C + 'No' + C + ')', '0']);
+    if (P['Visitas (contando esta)']) kpi.push(['Pasajeros que repiten', '=COUNTIF(' + col('Pasajeros', 'Visitas (contando esta)') + ',' + C + '>1' + C + ')', '0']);
+  }
+  if (tiene('Reservas', ['Estado', 'Personas', 'Monto estimado (CLP)'])) {
+    const vivo = col('Reservas', 'Estado') + ',' + C + '<>Cancelada' + C;
+    kpi.push(['Reservas (sin canceladas)', '=COUNTIFS(' + vivo + ',' + col('Reservas', 'Reserva ID') + ',' + C + '<>' + C + ')', '0']);
+    kpi.push(['Personas reservadas', '=SUMIFS(' + col('Reservas', 'Personas') + ',' + vivo + ')', '0']);
+    kpi.push(['Monto estimado (CLP)', '=SUMIFS(' + col('Reservas', 'Monto estimado (CLP)') + ',' + vivo + ')', '$#,##0']);
+    if (R['Anticipación (días)']) kpi.push(['Anticipación promedio (días)', '=IFERROR(ROUND(AVERAGEIFS(' + col('Reservas', 'Anticipación (días)') + ',' + vivo + '),1),' + C + C + ')', '0.0']);
+  }
+  kpi.forEach(function (k, i) {
+    const fila = 4 + Math.floor(i / 5) * 3, c = 1 + (i % 5) * 3;
+    r.getRange(fila, c).setValue(k[0]).setFontColor('#5b6167');
+    r.getRange(fila + 1, c).setFormula(k[1]).setNumberFormat(k[2]).setFontSize(18).setFontWeight('bold').setFontColor(AZUL).setHorizontalAlignment('left');
+  });
+
+  // Tablas (y gráfico para las principales)
+  const B = [];
+  // valor: 'count' (cuenta filas) o 'sum:Columna'. orden: 'campo' (por el dato) o 'valor' (de mayor a menor).
+  const g = function (hoja, titulo, campo, valor, etiqueta, orden, extra, grafico) {
+    const L = cols[hoja], ag = valor.split(':');
+    if (!tiene(hoja, [campo]) || (ag[0] === 'sum' && !L[ag[1]])) return;
+    const expr = ag[0] === 'sum' ? 'sum(' + L[ag[1]] + ')' : 'count(' + L[hoja === 'Pasajeros' ? COL_PASAJEROS[0] : 'Reserva ID'] + ')';
+    let w = L[campo] + " is not null and " + L[campo] + " <> ''";
+    if (hoja === 'Reservas' && L['Estado'] && extra !== 'todas') w += " and " + L['Estado'] + " <> 'Cancelada'";
+    const q = 'select ' + L[campo] + ', ' + expr + ' where ' + w + ' group by ' + L[campo] + ' order by ' + (orden === 'campo' ? L[campo] : expr + ' desc') +
+      (extra === 'top10' ? ' limit 10' : '') + ' label ' + expr + " '" + etiqueta + "'";
+    B.push({ titulo: titulo, formula: consulta(hoja, q), moneda: ag[0] === 'sum' && /Monto/.test(ag[1]), grafico: grafico === true });
+  };
+  g('Pasajeros', 'Pasajeros por día de la semana', 'Día de la semana', 'count', 'Pasajeros', 'valor', '', true);
+  g('Pasajeros', 'Pasajeros por horario', 'Horario', 'count', 'Pasajeros', 'campo', '', true);
+  g('Pasajeros', 'Pasajeros por rango de edad', 'Rango de edad', 'count', 'Pasajeros', 'campo', '', true);
+  g('Pasajeros', 'Pasajeros por mes', 'Mes', 'count', 'Pasajeros', 'campo', '', true);
+  g('Pasajeros', 'Nacionalidad (las 10 con más pasajeros)', 'Nacionalidad', 'count', 'Pasajeros', 'valor', 'top10', false);
+  g('Pasajeros', 'Pasajeros por tramo', 'Tramo', 'count', 'Pasajeros', 'valor', '', false);
+  g('Pasajeros', 'Idioma en el río', 'Idioma en el río', 'count', 'Pasajeros', 'valor', '', false);
+  g('Pasajeros', 'Sabe nadar', 'Sabe nadar', 'count', 'Pasajeros', 'valor', '', false);
+  g('Pasajeros', 'Cómo llegó la ficha', 'Origen', 'count', 'Pasajeros', 'valor', '', false);
+  g('Reservas', 'Personas reservadas por día de la semana', 'Día de la semana', 'sum:Personas', 'Personas', 'valor', '', false);
+  g('Reservas', 'Personas reservadas por horario', 'Horario', 'sum:Personas', 'Personas', 'campo', '', false);
+  g('Reservas', 'Monto estimado por mes (CLP)', 'Mes', 'sum:Monto estimado (CLP)', 'Monto', 'campo', '', true);
+  g('Reservas', 'Reservas por estado (incluye canceladas)', 'Estado', 'count', 'Reservas', 'valor', 'todas', false);
+  g('Reservas', 'Reservas por origen', 'Origen', 'count', 'Reservas', 'valor', '', false);
+
+  const INICIO = 11, ALTO = 16, graficos = [];
+  // Día y horario juntos (tabla cruzada), arriba de todo
+  let fila = INICIO;
+  if (tiene('Pasajeros', ['Día de la semana', 'Horario'])) {
+    r.getRange(fila, 1).setValue('Pasajeros por día y horario').setFontWeight('bold').setFontColor(ACENTO);
+    r.getRange(fila + 1, 1).setFormula(consulta('Pasajeros', 'select ' + P['Día de la semana'] + ', count(' + P[COL_PASAJEROS[0]] + ') where ' + P['Día de la semana'] + " is not null and " + P['Día de la semana'] + " <> '' group by " + P['Día de la semana'] + ' pivot ' + P['Horario']));
+    fila += 11;
+  }
+  B.forEach(function (b, i) {
+    const f = fila + Math.floor(i / 3) * ALTO, c = 1 + (i % 3) * 3;
+    r.getRange(f, c).setValue(b.titulo).setFontWeight('bold').setFontColor(ACENTO);
+    r.getRange(f + 1, c).setFormula(b.formula);
+    if (b.moneda) r.getRange(f + 2, c + 1, ALTO - 3, 1).setNumberFormat('$#,##0');
+    if (b.grafico) graficos.push({ titulo: b.titulo, rango: r.getRange(f + 1, c, ALTO - 2, 2) });
+  });
+  graficos.forEach(function (gr, i) {
+    r.insertChart(r.newChart().asColumnChart().addRange(gr.rango).setNumHeaders(1).setOption('title', gr.titulo).setOption('legend', { position: 'none' })
+      .setOption('colors', ['#5980a6']).setPosition(INICIO + i * 20, 11, 0, 0).setOption('width', 520).setOption('height', 300).build());
+  });
+  r.setColumnWidths(1, 9, 150);
+}
+
+// ---- respaldo semanal completo (lo manda la app los lunes)
+function respaldo(d) {
+  const carpeta = estructura().respaldos;
   const ss = SpreadsheetApp.create(d.nombre || 'Respaldo Maipo River');
-  DriveApp.getFileById(ss.getId()).moveTo(carpeta());
+  DriveApp.getFileById(ss.getId()).moveTo(carpeta);
   let primera = true;
   Object.keys(d.tablas).forEach(function (k) {
     const t = d.tablas[k];
@@ -297,56 +523,12 @@ function doPost(e) {
     hoja.getRange(1, 1, filas.length, ancho).setValues(filas.map(function (f) { return f.length === ancho ? f : f.concat(new Array(ancho - f.length).fill('')); }));
     hoja.setFrozenRows(1);
   });
-  limpiar();
-  return salida({ ok: true, url: ss.getUrl() });
-}
-function carpeta() {
-  const it = DriveApp.getFoldersByName(CARPETA);
-  return it.hasNext() ? it.next() : DriveApp.createFolder(CARPETA);
-}
-function limpiar() {
   const archivos = [];
-  const it = carpeta().getFiles();
+  const it = carpeta.getFiles();
   while (it.hasNext()) archivos.push(it.next());
   archivos.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
   archivos.slice(GUARDAR).forEach(function (f) { f.setTrashed(true); });
-}
-function salida(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
-function sub(padre, nombre) {
-  const it = padre.getFoldersByName(nombre);
-  return it.hasNext() ? it.next() : padre.createFolder(nombre);
-}
-function guardarFicha(d) {
-  const lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try {
-    const raiz = sub(DriveApp.getRootFolder(), FICHAS);
-    const dia = sub(sub(raiz, d.anio), d.carpeta);
-    const nombre = d.archivo + '.pdf';
-    const viejos = dia.getFilesByName(nombre);
-    while (viejos.hasNext()) viejos.next().setTrashed(true);
-    const pdf = Utilities.newBlob(d.html, 'text/html', d.archivo + '.html').getAs('application/pdf').setName(nombre);
-    const archivo = dia.createFile(pdf);
-    const ss = planilla(raiz);
-    let hoja = ss.getSheetByName(d.anio);
-    if (!hoja) {
-      hoja = ss.insertSheet(d.anio);
-      hoja.appendRow(d.columnas); hoja.setFrozenRows(1);
-      hoja.getRange(1, 1, 1, d.columnas.length).setFontWeight('bold').setBackground('#1d2d3d').setFontColor('#ffffff');
-    }
-    const fila = d.fila.concat([archivo.getUrl()]);
-    const ya = hoja.getRange('A:A').createTextFinder(String(d.id)).matchEntireCell(true).findNext();
-    if (ya && ya.getRow() > 1) hoja.getRange(ya.getRow(), 1, 1, fila.length).setValues([fila]);
-    else hoja.appendRow(fila);
-    return { ok: true, url: archivo.getUrl() };
-  } finally { lock.releaseLock(); }
-}
-function planilla(raiz) {
-  const it = raiz.getFilesByName(PLANILLA);
-  if (it.hasNext()) return SpreadsheetApp.open(it.next());
-  const ss = SpreadsheetApp.create(PLANILLA);
-  DriveApp.getFileById(ss.getId()).moveTo(raiz);
-  ss.getSheets()[0].setName('Léeme').getRange(1, 1, 3, 1).setValues([['Registro de fichas de pasajeros de Maipo River Adventure.'], ['Una hoja por año y una fila por ficha. Lo escribe la app sola: no cambies los títulos de las columnas.'], ['Los datos personales (RUT, teléfono, correo, emergencia) están solo en el PDF de cada ficha.']]);
-  return ss;
+  return { ok: true, url: ss.getUrl() };
 }
 `;
 // CSV y ZIP en el teléfono (sin librerías): ';' y BOM para que Excel en Chile lo abra directo.
@@ -371,11 +553,12 @@ const fechaHora = ms => new Date(ms).toLocaleString('es-CL', { weekday: 'short',
 const haceDias = ms => { const d = Math.floor((Date.now() - ms) / 864e5); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`; };
 function tarjetaFichasDrive(r) {
   const f = r.fichasDrive; if (!f) return '';
-  return `<div class="card"><div class="head"><b>Fichas en Google Drive</b>${r.configurado ? `<span class="tag">${f.pendientes ? plural(f.pendientes, 'pendiente', 'pendientes') : 'al día'}</span>` : ''}</div>
-    <div class="small">${plural(f.enviadas, 'ficha guardada', 'fichas guardadas')} en PDF y en la planilla${f.ultima ? ` · última ${esc(cuando(f.ultima))}` : ''}.</div>
+  const rv = r.reservasDrive || { enviadas: 0, pendientes: 0 }, pend = f.pendientes + rv.pendientes;
+  return `<div class="card"><div class="head"><b>RESPALDO SALIDAS en Google Drive</b>${r.configurado ? `<span class="tag">${pend ? plural(pend, 'pendiente', 'pendientes') : 'al día'}</span>` : ''}</div>
+    <div class="small">${plural(f.enviadas, 'ficha guardada', 'fichas guardadas')} en PDF · ${plural(rv.enviadas, 'reserva guardada', 'reservas guardadas')} en su planilla del día${f.ultima ? ` · última ficha ${esc(cuando(f.ultima))}` : ''}.</div>
     ${!r.configurado ? '<p class="small muted">Se activan al conectar Google Drive (abajo). Las fichas que ya existen se envían todas en ese momento.</p>' : ''}
-    ${r.configurado && f.error ? `<div class="err">Última falla: ${esc(f.error)}</div>` : ''}
-    ${r.configurado && f.pendientes ? `<div class="row"><button data-a="fichasDrive">Enviar ${f.pendientes > 25 ? '25 pendientes' : 'pendientes'} ahora</button></div><div class="muted small">Cada ficha nueva se envía sola al llenarse; las pendientes también se reintentan cada noche.</div>` : ''}</div>`;
+    ${r.configurado && (f.error || rv.error) ? `<div class="err">Última falla: ${esc(f.error || rv.error)}</div>` : ''}
+    ${r.configurado && pend ? `<div class="row"><button data-a="fichasDrive">Enviar pendientes ahora</button></div><div class="muted small">Cada reserva y ficha nueva se envía sola; las pendientes también se reintentan cada noche. Si son muchas, toca el botón varias veces.</div>` : ''}</div>`;
 }
 function vRespaldos() {
   const r = S.d.respaldos; if (!r) return cargandoTxt;
@@ -397,14 +580,17 @@ function vRespaldos() {
       <div class="row">${Object.entries(r.tablas).map(([k, t]) => `<button class="ghost" data-a="exportarUna" data-t="${esc(k)}">${esc(t)}</button>`).join('')}</div></div>
     <details class="card" data-k="drive"${abierto('drive', !r.configurado) ? ' open' : ''}><summary><b>Copia semanal a Google Drive</b> <span class="tag">${r.configurado ? 'Conectada' : 'Sin conectar'}</span></summary>
       <p class="small">Con esta conexión, en el Drive de la cuenta de Google que uses:</p>
-      <ul class="small"><li>Cada <b>lunes a las 04:00</b> se crea una planilla de respaldo en <b>“Respaldos Maipo River”</b> (se guardan las últimas 12).</li>
-        <li>Cada ficha de pasajero se guarda en <b>PDF</b> en <b>“Fichas Maipo River / año / fecha de la salida”</b>.</li>
-        <li>Cada ficha suma una fila en la planilla <b>“Registro de fichas — Maipo River”</b> (una hoja por año), lista para la estadística.</li></ul>
+      <ul class="small"><li>Se crea la carpeta <b>“RESPALDO SALIDAS”</b>.</li>
+        <li><b>FICHA DE PASAJERO / año / fecha de la salida</b>: un <b>PDF</b> por cada ficha, con consentimiento y firma.</li>
+        <li><b>RESERVAS / año / mes</b>: una planilla por día de salida, con las reservas y los pasajeros ordenados por horario.</li>
+        <li><b>ANÁLISIS SALIDAS — Maipo River</b>: todas las reservas y pasajeros, más un resumen con gráficos (día, horario, edad, mes, nacionalidad…).</li>
+        <li><b>Respaldos semanales</b>: cada <b>lunes a las 04:00</b>, una copia completa de la base (se guardan las últimas 12).</li></ul>
       <p class="small muted">Usa la cuenta de Google de la empresa (maiporiveradventure@gmail.com). Si ya habías conectado antes, copia el código de nuevo y publícalo como <b>nueva versión</b> de la misma implementación.</p>
       ${!r.clave ? '<div class="row"><button data-a="respaldoEmpezar">Empezar a conectar</button></div>' : `<ol class="small pasos-drive">
         <li>Con la cuenta de Google del negocio abre <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com → Nuevo proyecto</a>.</li>
         <li>Borra lo que aparece y pega este código. Ya trae tu clave.<div class="row"><button class="ghost" data-a="copiar" data-t="${esc(SCRIPT_DRIVE(r.clave))}">Copiar código</button></div></li>
-        <li>Guarda y toca <b>Implementar → Nueva implementación</b>. Tipo: <b>Aplicación web</b>. Ejecutar como: <b>Yo</b>. Quién tiene acceso: <b>Cualquier usuario</b>. Toca Implementar y autoriza los permisos.</li>
+        <li>Guarda. Arriba elige la función <b>crearEstructura</b> y toca <b>Ejecutar</b>: autoriza los permisos y se crean las carpetas.</li>
+        <li>Toca <b>Implementar → Nueva implementación</b>. Tipo: <b>Aplicación web</b>. Ejecutar como: <b>Yo</b>. Quién tiene acceso: <b>Cualquier usuario</b>. Toca Implementar y autoriza los permisos.</li>
         <li>Copia la <b>URL de la aplicación web</b> (termina en /exec) y pégala aquí:</li></ol>
         <form data-f="respaldoUrl"><label for="rd-url">URL de la aplicación web</label><input id="rd-url" name="url" inputmode="url" autocapitalize="none" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(r.url || '')}">
           <div class="row"><button type="submit">Guardar y probar</button></div></form>`}

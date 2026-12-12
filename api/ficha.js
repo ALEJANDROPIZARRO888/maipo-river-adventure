@@ -1,5 +1,6 @@
 import { waitUntil } from '@vercel/functions';
 import { enviarFichasDrive } from './_fichasDrive.js';
+import { reservaCambio } from './_reservasDrive.js';
 import { db, ensureSchema, cors, body, clientIp, sendMail, esc, fmtFecha, emailShell } from './_lib.js';
 import { ensureBajadas } from './_bajadas.js';
 import { esAdmin } from './_auth.js';
@@ -149,6 +150,7 @@ export default async function handler(req, res) {
               ${edad}, ${sabeNadar}, ${usoImagen}, ${consentTexto || null}, ${lang}, ${grupo}, ${acompanantes}, ${firmaImg}) returning id`;
     // Copia en el Drive de la empresa (PDF + fila en la planilla). Corre después de responder; si falla, el cron la reintenta.
     try { waitUntil(enviarFichasDrive(q, { ids: [nueva.id] }).catch(e => console.error('ficha a drive', e && e.message))); } catch {}
+    if (r) await reservaCambio(q, r.id); // la planilla del día muestra cuántas fichas lleva cada reserva
 
     // ---- Correos automáticos (no bloquean la respuesta si fallan)
     const base = process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`;

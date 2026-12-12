@@ -7,7 +7,9 @@ import { vapid, suscripcionValida, guardarSuscripcion, borrarSuscripcion, enviar
 import { exportarTablas, estadoRespaldo, configurarDrive, respaldarEnDrive, TABLAS } from './_respaldo.js';
 import { ensureFotos, bajadaDeTurno, detalleAlbum, borrarFoto, enviarAlbum, resumenAlbum } from './_fotos.js';
 import { ensureVideos, misVideos, guardarVideo, guardarMpPerfil, publicarVideo, revisarCompra, ventasVideo } from './_videos.js';
-import { estadoFichasDrive, enviarFichasDrive } from './_fichasDrive.js';
+import { estadoFichasDrive, enviarFichasDrive, ensureFichasDrive } from './_fichasDrive.js';
+import { estadoReservasDrive, enviarReservasDrive, ensureReservasDrive } from './_reservasDrive.js';
+import { waitUntil } from '@vercel/functions';
 import { caudalActual, nivel, ESTACIONES, FUENTE_WEB } from './_caudal.js';
 
 // API de la app del personal. Un solo endpoint: GET ?a=<consulta> y POST {accion, ...}. Todo (salvo instalar e iniciar sesión)
@@ -502,12 +504,19 @@ async function respaldos({ q, yo }) {
     (select count(*)::int from bajadas) as bajadas, (select count(*)::int from turnos) as turnos, (select count(*)::int from cuentas) as cuentas`;
   Object.assign(conteo, c);
   const e = await estadoRespaldo(q);
-  return { ...e, conteo, fichasDrive: await estadoFichasDrive(q), tablas: Object.fromEntries(Object.entries(TABLAS).map(([k, v]) => [k, v.titulo])) };
+  return { ...e, conteo, fichasDrive: await estadoFichasDrive(q), reservasDrive: await estadoReservasDrive(q), tablas: Object.fromEntries(Object.entries(TABLAS).map(([k, v]) => [k, v.titulo])) };
 }
 async function exportar({ q, yo }) { soloAdmin(yo); return { generado: Date.now(), tablas: await exportarTablas(q) }; }
 async function respaldoConfig({ q, yo, b }) {
   soloAdmin(yo);
-  try { await configurarDrive(q, b.url); } catch (e) { throw new Fallo(e.estado || 400, e.message); }
+  let r;
+  try { r = await configurarDrive(q, b.url); } catch (e) { throw new Fallo(e.estado || 400, e.message); }
+  if (r.url) {
+    // Script nuevo o republicado: todo se vuelve a enviar a la estructura RESPALDO SALIDAS (el script reemplaza por ID, no duplica).
+    await ensureReservasDrive(); await ensureFichasDrive();
+    await q.transaction([q`update reservas set drive_en = null`, q`update fichas set drive_en = null`]);
+    try { waitUntil(enviarReservasDrive(q, { limite: 100 }).then(() => enviarFichasDrive(q, { limite: 20 })).catch(e => console.error('drive inicial', e && e.message))); } catch {}
+  }
   return respaldos({ q, yo });
 }
 async function respaldoAhora({ q, yo, b }) {
@@ -707,9 +716,10 @@ async function reservaQr({ q, yo, b, req }) {
 
 async function fichasDrive({ q, yo }) {
   soloAdmin(yo);
+  const rv = await enviarReservasDrive(q, { limite: 60 });
+  if (rv.sinConectar) throw new Fallo(409, 'Primero conecta tu Google Drive en esta pantalla.');
   const r = await enviarFichasDrive(q, { limite: 25 });
-  if (r.sinConectar) throw new Fallo(409, 'Primero conecta tu Google Drive en esta pantalla.');
-  return { ...r, ...(await respaldos({ q, yo })) };
+  return { ...r, reservasEnviadas: rv.enviadas, ...(await respaldos({ q, yo })) };
 }
 
 const GET = { videos, album, caudal, instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave, respaldos, exportar };

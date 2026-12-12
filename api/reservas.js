@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { db, ensureSchema, cors, body, sendMail, planInfo, horaSalida, esc, fmtFecha, clp, emailShell, syncCupos } from './_lib.js';
 import { esAdmin } from './_auth.js';
+import { reservaCambio } from './_reservasDrive.js';
 
 export default async function handler(req, res) {
   if (cors(req, res)) return;
@@ -28,6 +29,7 @@ export default async function handler(req, res) {
       const [antes] = await q`select estado, fecha::text as fecha, horario, personas, cupo_sync, nombre, correo, token, origen from reservas where id = ${b.id}`;
       if (!antes) return res.status(404).json({ error: 'no existe' });
       await q`update reservas set estado = ${b.estado} where id = ${b.id}`;
+      await reservaCambio(q, b.id); // copia en el Drive (planilla del día y de análisis)
       let planilla = null; // null = no aplica
       if (antes.cupo_sync && (antes.estado === 'cancelada') !== (b.estado === 'cancelada')) {
         planilla = await syncCupos(antes.fecha, antes.horario, b.estado === 'cancelada' ? -antes.personas : antes.personas);
@@ -86,6 +88,7 @@ export default async function handler(req, res) {
         values (${token}, ${nombre}, ${telefono || '-'}, ${correo || '-'}, ${fecha}, ${hora}, ${personas}, ${plan}, ${String(b.tramo || '').trim() || (info.tramo !== 'Por definir' ? info.tramo : '-')}, ${monto}, ${String(b.comentarios || '').slice(0, 1000) || null}, 'confirmada', 'manual', ${planilla}, ${grupo})
         returning id`;
       if (!planilla) import('./_notif.js').then(m => m.cupoSinSincronizar({ nombre, personas, fecha, horario: hora, origen: 'reserva manual' })).catch(() => {});
+      await reservaCambio(q, r.id);
       const base = process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`;
       const fichaUrl = `${base}/fichapasajero?r=${token}${grupo ? '&grupo=' + encodeURIComponent(grupo) : ''}`;
 
@@ -168,6 +171,7 @@ export default async function handler(req, res) {
       values (${token}, ${nombre}, ${telefono}, ${correo}, ${fecha}, ${hora}, ${personas}, ${plan}, ${tramo}, ${monto}, ${comentarios || null}, ${cupoOk})
       returning id`;
     if (!cupoOk) import('./_notif.js').then(m => m.cupoSinSincronizar({ nombre, personas, fecha, horario: hora, origen: 'reserva web' })).catch(() => {});
+    await reservaCambio(q, r.id);
 
     const base = process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`;
     const fichaUrl = `${base}/fichapasajero?r=${token}`;

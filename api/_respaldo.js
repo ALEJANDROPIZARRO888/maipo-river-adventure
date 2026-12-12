@@ -77,7 +77,9 @@ export async function enviarAlScript(url, cuerpo, fetchFn = fetch) {
   try {
     const r = await fetchFn(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(cuerpo), redirect: 'follow', signal: ctl.signal });
     const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch {}
-    if (j.ok !== true) throw new Error(j.error === 'clave' ? 'El script rechazó la clave: revisa que pegaste la clave correcta.' : 'El script no respondió bien (' + r.status + '). Revisa que esté publicado con acceso "Cualquier usuario".');
+    if (j.ok !== true) throw new Error(j.error === 'clave' ? 'El script rechazó la clave: revisa que pegaste la clave correcta.'
+      : j.error === 'accion' ? 'El script de Drive es una versión antigua (no conoce esta acción): copia el código nuevo y publícalo como nueva versión.'
+      : 'El script no respondió bien (' + r.status + '). Revisa que esté publicado con acceso "Cualquier usuario".');
     return j;
   } finally { clearTimeout(to); }
 }

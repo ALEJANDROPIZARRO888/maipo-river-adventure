@@ -1,11 +1,13 @@
 import { db, esc } from './_lib.js';
 import { conf, enviarAlScript, celda } from './_respaldo.js';
 import { salidaDeTexto } from './_bajadas.js';
+import { lugarDelDia } from './_reservasDrive.js';
 
 // Copia de cada ficha en el Google Drive de la empresa, vía el mismo Apps Script de los respaldos:
-//  - PDF de la ficha en "Fichas Maipo River/AAAA/AAAA-MM-DD" (fecha de la salida; si no se sabe, la del registro).
-//  - Una fila en la planilla "Registro de fichas — Maipo River" (una hoja por año) con datos ordenados para estadística.
-// La planilla NO lleva RUT, teléfono, correo ni contacto de emergencia: esos datos quedan solo en el PDF.
+//  - PDF de la ficha en "RESPALDO SALIDAS/FICHA DE PASAJERO/AAAA/AAAA-MM-DD" (fecha de la salida; si no se sabe, la del registro).
+//  - Una fila en la hoja "Pasajeros" de la planilla "ANÁLISIS SALIDAS — Maipo River", con datos ordenados para estadística.
+//  - Una fila en la hoja "Pasajeros" de la planilla de ese día (RESERVAS/AAAA/MM - mes/AAAA-MM-DD (día)).
+// Las planillas NO llevan RUT, teléfono, correo, contacto de emergencia ni detalle médico: esos datos quedan solo en el PDF.
 // Cada ficha se marca como enviada (drive_en); las que fallan se reintentan en el cron diario o con el botón del admin.
 
 let _listo;
@@ -23,6 +25,10 @@ export function ensureFichasDrive() {
 export const COLUMNAS = ['Ficha ID', 'Registrada (fecha)', 'Registrada (hora)', 'Fecha salida', 'Día de la semana', 'Mes', 'Horario', 'Tramo',
   'Origen', 'Grupo o empresa', 'Titular de la reserva', 'Nombre', 'Edad', 'Rango de edad', 'Menor de edad', 'Nacionalidad', 'Idioma en el río',
   'Idioma de la ficha', 'Sabe nadar', 'Declara condición médica', 'Autoriza uso de imagen', 'Visitas (contando esta)', 'Balsa', 'PDF'];
+
+// Hoja "Pasajeros" de la planilla del día (lista para la operación). La última columna (PDF) la llena el script.
+export const COLUMNAS_DIA = ['Horario', 'Ficha ID', 'Nombre', 'Edad', 'Menor de edad', 'Sabe nadar', 'Declara condición médica', 'Nacionalidad',
+  'Idioma en el río', 'Titular de la reserva', 'Grupo o empresa', 'Balsa', 'PDF'];
 
 const TRAMOS = { san_alfonso_melocoton: 'San Alfonso — Melocotón', melocoton_san_jose: 'Melocotón — San José', seccion_completa: 'Sección completa' };
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -80,6 +86,12 @@ export function filaDeFicha(f) {
     f.visitas || 1, f.bote || ''].map(celda);
 }
 
+export function filaDiaDeFicha(f) {
+  const s = datosSalida(f), si = v => (v === true ? 'Sí' : v === false ? 'No' : '');
+  return [s.horario, f.id, f.nombre, f.edad ?? '', si(f.menor), si(f.sabe_nadar), declaraCondicion(f.medico) ? 'Sí' : 'No', nacionalidad(f.nacionalidad),
+    f.idioma || '', f.titular || '', f.grupo || '', f.bote || ''].map(celda);
+}
+
 // HTML de la ficha (el script lo convierte a PDF). Lleva todos los datos, el consentimiento y la firma.
 export function htmlFicha(f) {
   const s = datosSalida(f), apo = f.apoderado || null;
@@ -120,14 +132,14 @@ export async function enviarFichasDrive(q, { ids = null, limite = 25, fetchFn = 
     if (ids && f.drive_en) continue;
     const s = datosSalida(f);
     try {
-      const j = await enviarAlScript(d.url, { clave: d.clave, accion: 'ficha', id: f.id, anio: s.fecha.slice(0, 4), carpeta: s.fecha,
-        archivo: nombreArchivo(f), html: htmlFicha(f), columnas: COLUMNAS, fila: filaDeFicha(f) }, fetchFn);
+      const j = await enviarAlScript(d.url, { clave: d.clave, accion: 'ficha', id: f.id, ...lugarDelDia(s.fecha), carpeta: s.fecha,
+        archivo: nombreArchivo(f), html: htmlFicha(f), columnas: COLUMNAS, fila: filaDeFicha(f), columnasDia: COLUMNAS_DIA, filaDia: filaDiaDeFicha(f) }, fetchFn);
       await q`update fichas set drive_en = now(), drive_url = ${j.url || null}, drive_error = null where id = ${f.id}`;
       enviadas++;
     } catch (e) {
       error = e.name === 'AbortError' ? 'El script tardó demasiado.' : e.message;
       await q`update fichas set drive_error = ${error} where id = ${f.id}`;
-      if (/clave|Cualquier usuario/.test(error)) break; // problema de conexión: no insistir con las demás
+      if (/clave|Cualquier usuario|no conoce/.test(error)) break; // problema de conexión: no insistir con las demás
     }
   }
   const [p] = await q`select count(*)::int as n from fichas where drive_en is null`;

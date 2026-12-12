@@ -588,7 +588,8 @@ function vRespaldos() {
       <p class="small muted">Usa la cuenta de Google de la empresa (maiporiveradventure@gmail.com). Si ya habías conectado antes, copia el código de nuevo y publícalo como <b>nueva versión</b> de la misma implementación.</p>
       ${!r.clave ? '<div class="row"><button data-a="respaldoEmpezar">Empezar a conectar</button></div>' : `<ol class="small pasos-drive">
         <li>Con la cuenta de Google del negocio abre <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com → Nuevo proyecto</a>.</li>
-        <li>Borra lo que aparece y pega este código. Ya trae tu clave.<div class="row"><button class="ghost" data-a="copiar" data-t="${esc(SCRIPT_DRIVE(r.clave))}">Copiar código</button></div></li>
+        <li>Borra lo que aparece y pega este código. Ya trae tu clave.<div class="row"><button class="ghost" data-a="copiar" data-t="${esc(SCRIPT_DRIVE(r.clave))}">Copiar código</button></div>
+          <details><summary class="small">Ver el código (si “Copiar” no funciona, selecciónalo y cópialo a mano)</summary><pre class="small" style="white-space:pre-wrap;max-height:320px;overflow:auto;user-select:all;background:#fff;border:1px solid #c9ccd0;padding:8px">${esc(SCRIPT_DRIVE(r.clave))}</pre></details></li>
         <li>Guarda. Arriba elige la función <b>crearEstructura</b> y toca <b>Ejecutar</b>: autoriza los permisos y se crean las carpetas.</li>
         <li>Toca <b>Implementar → Nueva implementación</b>. Tipo: <b>Aplicación web</b>. Ejecutar como: <b>Yo</b>. Quién tiene acceso: <b>Cualquier usuario</b>. Toca Implementar y autoriza los permisos.</li>
         <li>Copia la <b>URL de la aplicación web</b> (termina en /exec) y pégala aquí:</li></ol>
@@ -1195,7 +1196,13 @@ const A = {
   dia: el => { const n = +el.dataset.n; S.fecha = n === 0 ? S.hoy : sumaDias(S.fecha, n); S.d.dia = null; render(); refrescar(true); },
   periodo: el => { S.periodo = el.dataset.p; refrescar(true); },
   salir: async () => { await desvincularPush(); cerrarSesion(); },
-  copiar: async el => { try { await navigator.clipboard.writeText(el.dataset.t); aviso('Copiado'); } catch { aviso('No se pudo copiar', 'Selecciona el texto a mano.'); } },
+  copiar: async el => {
+    try { await navigator.clipboard.writeText(el.dataset.t); aviso('Copiado'); return; } catch {}
+    // Respaldo para navegadores que bloquean el portapapeles moderno (vistas integradas, http, permisos).
+    const t = document.createElement('textarea'); t.value = el.dataset.t; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch {} t.remove();
+    ok ? aviso('Copiado') : aviso('No se pudo copiar', 'Selecciona el texto a mano.');
+  },
   abrirAviso: async el => {
     const ruta = el.dataset.ruta;
     try { await post('leido', { id: +el.dataset.id }); } catch {}

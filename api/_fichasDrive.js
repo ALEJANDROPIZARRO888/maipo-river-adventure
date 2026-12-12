@@ -53,6 +53,17 @@ export function nacionalidad(n) {
   return M[k] || t.charAt(0).toUpperCase() + t.slice(1);
 }
 
+// Idioma normalizado para contar ("es", "español", "Spanish" -> "Español"). El campo es texto libre y por defecto es ES/EN.
+export function idioma(i) {
+  const t = String(i || '').trim(); if (!t) return '';
+  const k = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.]/g, '');
+  const M = { es: 'Español', esp: 'Español', espanol: 'Español', castellano: 'Español', spanish: 'Español', 'es-cl': 'Español',
+    en: 'Inglés', eng: 'Inglés', ingles: 'Inglés', english: 'Inglés', pt: 'Portugués', portugues: 'Portugués', portuguese: 'Portugués',
+    fr: 'Francés', frances: 'Francés', french: 'Francés', de: 'Alemán', aleman: 'Alemán', german: 'Alemán', deutsch: 'Alemán',
+    it: 'Italiano', italiano: 'Italiano', italian: 'Italiano' };
+  return M[k] || t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 // Columna date (sin hora): se lee tal cual, sin pasar por zona horaria (si no, corre un día).
 const soloFecha = d => (d instanceof Date ? d.toISOString().slice(0, 10) : d ? String(d).slice(0, 10) : '');
 const hoyCL = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
@@ -82,24 +93,24 @@ export function filaDeFicha(f) {
   const si = v => (v === true ? 'Sí' : v === false ? 'No' : '');
   return [f.id, hoyCL(f.creada), horaCL(f.creada), s.conocida ? s.fecha : '', s.conocida ? DIAS[d.getUTCDay()] : '', s.conocida ? s.fecha.slice(0, 7) + ' ' + MESES[d.getUTCMonth()] : '',
     s.horario, TRAMOS[f.b_tramo] || f.tramo || '', origen, f.grupo || '', f.titular || '', f.nombre, f.edad ?? '', rangoEdad(f.edad), si(f.menor),
-    nacionalidad(f.nacionalidad), f.idioma || '', f.idioma_ficha || '', si(f.sabe_nadar), declaraCondicion(f.medico) ? 'Sí' : 'No', si(f.uso_imagen),
+    nacionalidad(f.nacionalidad), idioma(f.idioma), f.idioma_ficha || '', si(f.sabe_nadar), declaraCondicion(f.medico) ? 'Sí' : 'No', si(f.uso_imagen),
     f.visitas || 1, f.bote || ''].map(celda);
 }
 
 export function filaDiaDeFicha(f) {
   const s = datosSalida(f), si = v => (v === true ? 'Sí' : v === false ? 'No' : '');
   return [s.horario, f.id, f.nombre, f.edad ?? '', si(f.menor), si(f.sabe_nadar), declaraCondicion(f.medico) ? 'Sí' : 'No', nacionalidad(f.nacionalidad),
-    f.idioma || '', f.titular || '', f.grupo || '', f.bote || ''].map(celda);
+    idioma(f.idioma), f.titular || '', f.grupo || '', f.bote || ''].map(celda);
 }
 
-// HTML de la ficha (el script lo convierte a PDF). Lleva todos los datos, el consentimiento y la firma.
+// HTML de la ficha (el script lo convierte a PDF; el conversor de Google no imprime fondos: todo el estilo va en texto y bordes). Lleva todos los datos, el consentimiento y la firma.
 export function htmlFicha(f) {
   const s = datosSalida(f), apo = f.apoderado || null;
   const fila = (k, v) => `<tr><th>${esc(k)}</th><td>${esc(v ?? '') || '—'}</td></tr>`;
   const si = v => (v === true ? 'Sí' : v === false ? 'No' : '—');
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
     body{font-family:Arial,Helvetica,sans-serif;color:#1d1f20;font-size:11pt;margin:0}
-    .cab{background:#1d2d3d;color:#fff;padding:14px 18px}.cab h1{margin:0;font-size:18pt}.cab div{font-size:9pt;color:#cfdbe7;letter-spacing:1px}
+    .cab{color:#1d2d3d;padding:12px 18px 10px;border-bottom:3px solid #1d2d3d}.cab h1{margin:2px 0 0;font-size:20pt;color:#1d2d3d}.cab div{font-size:9pt;color:#416180;letter-spacing:1px;font-weight:bold}
     h2{font-size:11pt;color:#416180;border-bottom:1px solid #c9ccd0;padding-bottom:3px;margin:16px 0 6px;text-transform:uppercase;letter-spacing:1px}
     table{width:100%;border-collapse:collapse}th{text-align:left;width:36%;color:#5b6167;font-weight:normal;padding:3px 6px 3px 0;vertical-align:top}td{padding:3px 0;font-weight:bold}
     .c{font-size:9.5pt;line-height:1.45;border:1px solid #c9ccd0;padding:8px 10px;background:#f6f7f8}.f{font-size:14pt;font-style:italic}.pie{font-size:8pt;color:#5b6167;margin-top:14px}

@@ -29,6 +29,7 @@ let n = 0; const ok = m => console.log('  ok', ++n, '-', m);
 assert.deepEqual([D.rangoEdad(8), D.rangoEdad(17), D.rangoEdad(18), D.rangoEdad(40), D.rangoEdad(70), D.rangoEdad(null)], ['0-11', '12-17', '18-25', '36-45', '61+', '']);
 assert.deepEqual(['chilena', 'CHILE', ' Perú ', 'usa', 'Islandia'].map(D.nacionalidad), ['Chile', 'Chile', 'Perú', 'Estados Unidos', 'Islandia']);
 assert.deepEqual(['ninguna', 'No', 'none', '', 'Asma leve'].map(D.declaraCondicion), [false, false, false, false, true]);
+assert.deepEqual(['es', 'ES', 'Español', 'spanish', 'EN', 'english', 'Portugués', 'klingon', ''].map(D.idioma), ['Español', 'Español', 'Español', 'Español', 'Inglés', 'Inglés', 'Portugués', 'Klingon', '']);
 ok('rango de edad, nacionalidad normalizada y condición médica sí/no para la estadística');
 
 const M = (await post('setup', null, { clave: 'clave-de-prueba', nombre: 'Dueño Uno', correo: 'd@x.cl', password: 'clavelarga1' })).json.token;

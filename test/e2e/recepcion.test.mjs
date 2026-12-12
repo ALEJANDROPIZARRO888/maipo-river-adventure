@@ -43,13 +43,18 @@ assert.deepEqual([rv.origen, rv.estado], ['manual', 'confirmada'], 'la recepció
 assert.equal((await call(H.reservas, { token: R })).json.reservas.length, 1);
 const r2 = await call(H.reservas, { method: 'POST', body: { ...datos, nombre: 'Otra Persona', personas: 2 }, token: R });
 assert.equal((await call(H.reservas, { method: 'PATCH', body: { id: r2.json.id, estado: 'cancelada' }, token: R })).status, 200);
-assert.equal((await call(H.ficha, { query: { lista: '1' }, token: R })).status, 401, 'la lista completa de fichas (RUT, salud) sigue solo para admin');
-ok('reserva (manual y confirmada), lista y cancela; un guía no; la lista de fichas con datos sensibles sigue solo admin');
+ok('reserva (manual y confirmada), lista y cancela; un guía no');
 
 // ---- Fichas y balsas
 const tokR = rr.json.fichaUrl.split('r=')[1].split('&')[0];
 const fpost = o => call(H.ficha, { method: 'POST', body: { telefono: '+56922222222', email: 'p@q.cl', emergencia: 'Mamá — 99999999', consentimiento: true, sabeNadar: true, usoImagen: true, nacimiento: '1990-05-05', rut: '1-9', idioma: 'ES', r: tokR, ...o } });
-for (const nom of ['Ana Pérez', 'Luis Pérez', 'Sofía Pérez']) assert.equal((await fpost({ nombre: nom, firma: nom })).status, 201);
+for (const nom of ['Ana Pérez', 'Luis Pérez', 'Sofía Pérez']) assert.equal((await fpost({ nombre: nom, firma: nom, medico: nom === 'Luis Pérez' ? 'asma' : 'ninguna' })).status, 201);
+const FL = await call(H.ficha, { query: { lista: '1' }, token: R });
+assert.equal(FL.status, 200);
+const luis = FL.json.fichas.find(f => f.nombre === 'Luis Pérez');
+assert.deepEqual([luis.documento, luis.medico, luis.emergencia_nombre, luis.fecha, luis.horario], ['1-9', 'asma', 'Mamá — 99999999', manana, '11:00']);
+assert.equal((await call(H.ficha, { query: { lista: '1' }, token: G })).status, 401, 'un guía no ve el registro de fichas');
+ok('ve el registro completo de fichas (RUT, salud, emergencia, fecha y horario de la salida); un guía no');
 const D = await get('dia', R, { fecha: manana });
 assert.equal(D.status, 200);
 const s = D.json.salidas[0];
@@ -68,8 +73,17 @@ assert.equal((await call(H.bajadas, { method: 'PATCH', body: { id: s.id, cupo: 2
 assert.equal((await call(H.bajadas, { query: { fecha: manana }, token: R })).status, 200);
 for (const [a, b] of [['publicar', { bajada_id: s.id }], ['asignar', { bajada_id: s.id, puesto: 'conductor', trabajador_id: 1 }], ['pagar', {}], ['equipo_crear', { nombre: 'X Y', funciones: ['guia'] }]])
   assert.equal((await post(a, R, b)).status, 403, a);
-for (const a of ['equipo', 'pagos', 'respaldos']) assert.equal((await get(a, R)).status, 403, a);
-ok('ve el día sin tarifas, reparte pasajeros (auto y a mano) sin tocar personal; no publica, no asigna, no paga, no ve equipo ni respaldos');
+for (const a of ['pagos', 'respaldos']) assert.equal((await get(a, R)).status, 403, a);
+const EQ = await get('equipo', R);
+assert.equal(EQ.status, 200); assert.equal(EQ.json.lectura, true);
+assert.ok(EQ.json.equipo.some(c => c.nombre === 'Gonzalo Guía') && EQ.json.equipo.every(c => !('usuario' in c) && !('carga' in c)), 'directorio sin usuarios de acceso ni cargas');
+assert.equal((await get('equipo', G)).status, 403, 'un guía no ve el directorio');
+await post('asignar', M, { bajada_id: s.id, puesto: 'conductor', trabajador_id: cc.json.id });
+await q`update cuentas set telefono = '+56977776666' where id = ${cc.json.id}`;
+const D2 = (await get('dia', R, { fecha: manana })).json.salidas[0];
+const cond = D2.puestos.find(p => p.funcion === 'conductor').turno;
+assert.deepEqual([cond.nombre, cond.telefono, 'tarifa' in cond], ['Carla Chofer', '+56977776666', false], 'equipo de la bajada con teléfono y sin tarifa');
+ok('ve el día con el equipo de cada bajada (sin tarifas) y el directorio del equipo; reparte pasajeros sin tocar personal; no publica, no asigna, no paga ni ve respaldos');
 
 // ---- Fotos del chofer
 const F = await get('fotos_dia', R, { fecha: manana });

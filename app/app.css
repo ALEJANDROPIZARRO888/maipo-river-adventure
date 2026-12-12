@@ -27,6 +27,7 @@ header .marca small { display:block; font:500 11px Barlow; letter-spacing:.08em;
 nav { position:fixed; bottom:0; left:0; right:0; z-index:5; background:var(--deep); display:flex; padding-bottom:env(safe-area-inset-bottom); }
 nav button { flex:1; background:none; color:#ffffffaa; border:0; border-top:3px solid transparent; min-height:60px; font:600 13px 'Barlow Condensed'; letter-spacing:.06em; padding:0 2px; position:relative; }
 nav button[aria-current=true] { color:#fff; border-top-color:var(--accent); }
+nav.muchos button { font-size:11px; letter-spacing:0; }
 nav button .n { position:absolute; top:6px; margin-left:4px; background:var(--accent); color:#fff; font:700 10px Barlow; min-width:16px; height:16px; line-height:16px; padding:0 3px; }
 .card { position:relative; border:1px solid var(--line); padding:12px 14px; margin:16px 0; background:transparent; }
 .card::before,.card::after { content:'+'; position:absolute; font:500 14px/1 Barlow; color:var(--accent); }

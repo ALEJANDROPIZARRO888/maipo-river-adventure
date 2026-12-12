@@ -3,7 +3,7 @@ import { enviarFichasDrive } from './_fichasDrive.js';
 import { reservaCambio } from './_reservasDrive.js';
 import { db, ensureSchema, cors, body, clientIp, sendMail, esc, fmtFecha, emailShell } from './_lib.js';
 import { ensureBajadas } from './_bajadas.js';
-import { esAdmin, puede } from './_auth.js';
+import { puede } from './_auth.js';
 
 const MAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const clip = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -29,12 +29,17 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       // Admin: todas las fichas (las más nuevas primero)
       if (req.query.lista) {
-        if (!(await esAdmin(req))) return res.status(401).json({ error: 'no autorizado' });
+        if (!(await puede(req, 'reservas'))) return res.status(401).json({ error: 'no autorizado' });
+        await ensureBajadas();
+        // Fecha y horario: los de la reserva o, en las fichas por QR, los de la salida asignada. Y la balsa, si ya tiene.
         const fichas = await q`
           select f.id, f.creada, f.nombre, f.documento, f.nacimiento::text as nacimiento, f.edad, f.telefono, f.correo,
                  f.nacionalidad, f.idioma, f.emergencia_nombre, f.medico, f.menor, f.apoderado, f.sabe_nadar, f.uso_imagen, f.grupo, f.acompanantes,
-                 f.salida, f.tramo, f.firma, f.ip, f.reserva_id, r.nombre as titular, r.fecha::text as fecha, r.horario
+                 f.salida, f.tramo, f.firma, f.ip, f.reserva_id, r.nombre as titular,
+                 coalesce(r.fecha, bj.fecha)::text as fecha, coalesce(r.horario, bj.horario) as horario, bo.nombre as balsa
           from fichas f left join reservas r on r.id = f.reserva_id
+            left join bajadas bj on bj.id = coalesce(f.bajada_id, r.bajada_id)
+            left join botes bo on bo.id = f.bote_id
           order by f.id desc limit 500`;
         return res.status(200).json({ fichas });
       }

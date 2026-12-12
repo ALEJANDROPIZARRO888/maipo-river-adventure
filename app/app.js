@@ -214,6 +214,8 @@ async function cargarVista() {
     if (v === 'reservas' && permiso('reservas')) d.reservas = (await leer('/api/reservas')).reservas;
     else if (v === 'armar' && permiso('balsas')) d.dia = await get('dia', { fecha: S.fecha });
     else if (v === 'fotos' && permiso('fotos')) d.fotos = await get('fotos_dia', { fecha: S.fecha });
+    else if (v === 'fichas' && permiso('reservas')) d.fichas = (await leer('/api/ficha?lista=1')).fichas;
+    else if (v === 'equipo' && recepcion()) S.equipo = (await get('equipo')).equipo;
     else if (v === 'inicio') {
       const [a, b] = rango(S.periodo);
       // Desde hace 14 días: así una bajada que se aceptó y no se cerró sigue apareciendo hasta que se cierra.
@@ -265,16 +267,18 @@ function cabecera() {
   const c = S.cuenta, ini = c.nombre.split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase();
   return `<header><div class="marca">Maipo River<small>${admin() ? 'Administración' : [...(c.funciones || []).map(f => FN_C[f]), ...(recepcion() ? ['Recepción'] : [])].join(' · ')} · ${esc(c.nombre.split(' ')[0])}</small></div>
     <span class="vivo${S.online ? '' : ' off'}"><i></i>${S.online ? 'En vivo' : 'Sin conexión'}</span>
-    ${admin() ? `<button class="ib txt" data-a="ir" data-v="avisos" aria-label="Avisos${S.avisos > 0 ? ': ' + S.avisos + ' sin leer' : ''}">Avisos${S.avisos > 0 ? `<span class="n">${S.avisos}</span>` : ''}</button>` : ''}
+    ${admin() || recepcion() ? `<button class="ib txt" data-a="ir" data-v="avisos" aria-label="Avisos${S.avisos > 0 ? ': ' + S.avisos + ' sin leer' : ''}">Avisos${S.avisos > 0 ? `<span class="n">${S.avisos}</span>` : ''}</button>` : ''}
     <button class="ib av" data-a="ir" data-v="perfil" aria-label="Mi perfil">${esc(ini)}</button></header>${S.offline ? '<div class="off-banner" role="status">Sin señal: mostrando lo último que viste</div>' : ''}`;
 }
-const menuRecep = () => [...(permiso('reservas') ? [['reservas', 'Reservas']] : []), ...(permiso('balsas') ? [['armar', 'Balsas']] : []), ...(permiso('fotos') ? [['fotos', 'Fotos']] : [])];
+const menuRecep = () => [...(permiso('reservas') ? [['reservas', 'Reservas']] : []), ...(permiso('balsas') ? [['armar', 'Balsas']] : []),
+  ...(permiso('reservas') ? [['fichas', 'Fichas']] : []), ...(permiso('fotos') ? [['fotos', 'Fotos']] : []), ['equipo', 'Equipo']];
 function menu() {
   const items = admin() ? [['inicio', 'Inicio'], ['armar', 'Armar'], ['reservas', 'Reservas'], ['equipo', 'Equipo'], ['pagos', 'Pagos']]
-    : soloOficina() ? [...menuRecep(), ['avisos', 'Avisos']]
-    : [['inicio', 'Inicio'], ['agenda', 'Agenda'], ...menuRecep(), ...(esGuia() && !recepcion() ? [['videos', 'Videos']] : []), ['pagos', 'Pagos'], ['avisos', 'Avisos']];
+    : soloOficina() ? menuRecep()
+    : recepcion() ? [['inicio', 'Inicio'], ['agenda', 'Agenda'], ...menuRecep(), ['pagos', 'Pagos']]
+    : [['inicio', 'Inicio'], ['agenda', 'Agenda'], ...(esGuia() ? [['videos', 'Videos']] : []), ['pagos', 'Pagos'], ['avisos', 'Avisos']];
   const base = S.vista.startsWith('turno:') ? 'inicio' : S.vista.startsWith('fotos:') ? 'fotos' : S.vista;
-  return `<nav aria-label="Secciones">${items.map(([v, t]) => `<button data-a="ir" data-v="${v}" aria-current="${base === v}">${t}${!admin() && v === 'avisos' && S.avisos > 0 ? `<span class="n">${S.avisos}</span>` : ''}</button>`).join('')}</nav>`;
+  return `<nav aria-label="Secciones"${items.length > 6 ? ' class="muchos"' : ''}>${items.map(([v, t]) => `<button data-a="ir" data-v="${v}" aria-current="${base === v}">${t}${!admin() && v === 'avisos' && S.avisos > 0 ? `<span class="n">${S.avisos}</span>` : ''}</button>`).join('')}</nav>`;
 }
 const errBox = () => S.error ? `<div class="err" role="alert">${esc(S.error)}</div>` : '';
 const cargandoTxt = '<p class="muted" role="status">Cargando…</p>';
@@ -800,8 +804,16 @@ function pasos(s) {
 }
 const ICONO = { ok: '✓', falta: '!', espera: '…' };
 // Recepción: reparte pasajeros en las balsas. El personal y el aviso al equipo los maneja administración.
+const telLink = t => t ? ` · <a href="tel:${esc(t)}">${esc(t)}</a>` : '';
+function equipoLectura(s) {
+  const filas = s.puestos.map(p => `<div class="small" style="margin:4px 0">${esc(FN_C[p.funcion])} · ${esc(p.etiqueta)}: ${p.turno
+    ? `<b>${esc(p.turno.nombre)}</b> <span class="tag st-${esc(p.turno.estado)}">${esc(ESTADO[p.turno.estado])}</span>${telLink(p.turno.telefono)}`
+    : '<span class="muted">sin asignar</span>'}</div>`).join('');
+  return `<details data-k="eqr-${s.id}"${abierto('eqr-' + s.id, true) ? ' open' : ''}><summary><b>Equipo de esta bajada</b></summary>${filas}<div class="muted small">El equipo lo arma administración.</div></details>`;
+}
 function salidaBalsas(s) {
   const tr = Object.entries(s.porTramo);
+  const guiaDe = b => { const p = s.puestos.find(x => x.funcion === 'guia' && x.bote_id === b.id); return p && p.turno ? ` · guía: <b>${esc(p.turno.nombre)}</b>${telLink(p.turno.telefono)}` : ' · <span class="muted">sin guía</span>'; };
   return `<div class="card${s.estado === 'suspendida' ? ' cancelada' : ''}">
     <div class="head"><b>${esc(s.horario)} · ${esc(s.tramoEtiqueta || (tr.length > 1 ? 'Bajada mixta' : 'Tramo por confirmar'))}</b><span class="tag st-${esc(s.estado)}">${esc(s.estado)}</span></div>
     <div><b>${s.reservadas}</b> de ${s.cupo} cupos · ${plural(s.fichas, 'ficha', 'fichas')}${s.sinBote.length ? ` · <b>${plural(s.sinBote.length, 'sin balsa', 'sin balsa')}</b>` : ''}</div>
@@ -809,7 +821,8 @@ function salidaBalsas(s) {
     ${s.alertas.includes('sobrecupo') ? '<div class="warn">Hay más personas reservadas que cupos en esta bajada.</div>' : ''}
     ${s.fichas ? `<div class="row"><button class="${s.sinBote.length ? 'grande' : 'ghost'}" data-a="auto" data-sid="${s.id}">${s.sinBote.length ? 'Repartir pasajeros automáticamente' : 'Repartir de nuevo automáticamente'}</button></div>`
       : '<p class="muted small">Aún no llegan fichas: cada pasajero la llena desde su correo o el QR de la base.</p>'}
-    ${s.botes.map(b => `<div style="margin:8px 0 2px"><b>${esc(b.nombre)}</b> · ${b.fichas.length} de ${b.capacidad}</div>${b.fichas.length ? b.fichas.map(f => filaFicha(f, s)).join('') : '<div class="muted small">Nadie asignado todavía.</div>'}`).join('')}
+    ${equipoLectura(s)}
+    ${s.botes.map(b => `<div style="margin:8px 0 2px"><b>${esc(b.nombre)}</b> · ${b.fichas.length} de ${b.capacidad}${guiaDe(b)}</div>${b.fichas.length ? b.fichas.map(f => filaFicha(f, s)).join('') : '<div class="muted small">Nadie asignado todavía.</div>'}`).join('')}
     ${s.sinBote.length ? `<div style="margin:10px 0 2px"><b>Sin balsa (${s.sinBote.length})</b></div>${s.sinBote.map(f => filaFicha(f, s)).join('')}` : ''}
   </div>`;
 }
@@ -1114,6 +1127,50 @@ async function subirFotos(tid, files) {
   render();
 }
 
+// ---- Fichas: registro completo de pasajeros (recepción y administración), con búsqueda y filtro por fecha
+const siNo = v => v === true ? 'Sí' : v === false ? 'No' : '—';
+function fichaCompleta(f) {
+  const ap = f.apoderado && (f.apoderado.nombre || f.apoderado.rut) ? `${esc(f.apoderado.nombre || '')}${f.apoderado.rut ? ' · ' + esc(f.apoderado.rut) : ''}` : '';
+  const med = conCondicion(f.medico);
+  const dato = (k, v) => v ? `<div class="row between" style="margin:2px 0;flex-wrap:nowrap"><span class="muted small">${k}</span><span style="text-align:right">${v}</span></div>` : '';
+  return `<div class="card${med || f.menor || f.sabe_nadar === false ? ' acento' : ''}"><div class="head"><b>${esc(f.nombre)}</b><span class="tag">N° ${f.id}</span></div>
+    <div><b>${f.fecha ? esc(fdate(f.fecha)) : 'Salida por confirmar'}</b>${f.horario ? ' · ' + esc(f.horario) : ''}${f.balsa ? ' · ' + esc(f.balsa) : ''}</div>
+    <div class="small">${f.titular ? 'Reserva de ' + esc(f.titular) : f.salida ? 'QR: ' + esc(f.salida) : 'QR de la base'}${f.grupo ? ` · <span class="tag grupo">${esc(f.grupo)}</span>` : ''}</div>
+    ${[f.menor ? 'MENOR' : '', f.sabe_nadar === false ? 'NO SABE NADAR' : '', med ? 'CONDICIÓN MÉDICA' : ''].filter(Boolean).map(t => `<span class="tag">${t}</span> `).join('')}
+    <details data-k="fi-${f.id}"${abierto('fi-' + f.id, false) ? ' open' : ''}><summary class="small">Ver ficha completa</summary>
+      ${dato('RUT o pasaporte', esc(f.documento || ''))}${dato('Nacimiento', f.nacimiento ? `${esc(fdate(f.nacimiento))} · ${f.edad ?? '?'} años` : '')}
+      ${dato('Teléfono', f.telefono ? `<a href="tel:${esc(f.telefono)}">${esc(f.telefono)}</a>` : '')}${dato('Correo', esc(f.correo || ''))}
+      ${dato('Nacionalidad', esc(f.nacionalidad || ''))}${dato('Idioma en el río', esc(f.idioma || ''))}
+      ${dato('Contacto de emergencia', esc(f.emergencia_nombre || ''))}${dato('Condiciones médicas', esc(f.medico || 'ninguna'))}
+      ${dato('Apoderado', ap)}${dato('Sabe nadar', siNo(f.sabe_nadar))}${dato('Uso de imagen', siNo(f.uso_imagen))}
+      ${dato('Acompañantes', esc(f.acompanantes || ''))}${dato('Firma', esc(f.firma || ''))}
+      ${dato('Registrada', esc(fechaHoraCorta(f.creada)))}</details></div>`;
+}
+function vFichas() {
+  const l = S.d.fichas; if (!l) return cargandoTxt;
+  const filtro = S.fichasFiltro || 'proximas', txt = (S.fichasBusca || '').toLowerCase().trim();
+  const norm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const fil = l.filter(f => (filtro === 'todas' || (filtro === 'hoy' ? f.fecha === S.hoy : !f.fecha || f.fecha >= S.hoy))
+    && (!txt || [f.nombre, f.documento, f.grupo, f.titular, f.telefono, f.correo].some(x => norm(x).includes(norm(txt)))));
+  return `<h1>Fichas de pasajeros</h1><p class="muted small">Registro completo de cada pasajero: datos, contacto de emergencia, salud y consentimiento.</p>${errBox()}
+    <div class="chips">${[['hoy', 'Hoy'], ['proximas', 'Próximas'], ['todas', 'Todas']].map(([k, t]) => `<button class="chip" aria-pressed="${filtro === k}" data-a="fichasFiltro" data-k="${k}">${t}</button>`).join('')}</div>
+    <input type="search" data-c="fichasBusca" placeholder="Buscar por nombre, RUT, grupo, teléfono…" value="${esc(S.fichasBusca || '')}" aria-label="Buscar ficha">
+    <div class="muted small" style="margin:8px 0">${plural(fil.length, 'ficha', 'fichas')}</div>
+    ${fil.length ? fil.map(fichaCompleta).join('') : '<p class="muted">No hay fichas con ese filtro.</p>'}`;
+}
+// ---- Equipo para la recepción: directorio de contacto (solo lectura)
+function vEquipoLectura() {
+  const l = S.equipo; if (!l || !l.length) return cargandoTxt;
+  const card = c => `<div class="card"><div class="head"><b>${esc(c.nombre)}</b><span class="tag">${c.tipo === 'admin' ? 'Administración' : [...c.funciones.map(f => FN_C[f]), ...((c.permisos || []).length ? ['Recepción'] : [])].join(' · ')}</span></div>
+    <div class="small">${c.telefono ? `<a href="tel:${esc(c.telefono)}">${esc(c.telefono)}</a>` : '<span class="muted">sin teléfono</span>'}${c.correo ? ' · ' + esc(c.correo) : ''}</div>
+    ${c.telefono ? `<div class="row"><a class="tag" href="https://wa.me/${esc(String(c.telefono).replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp ›</a></div>` : ''}</div>`;
+  const trab = l.filter(c => c.tipo === 'trabajador');
+  return `<h1>Equipo de trabajo</h1><p class="muted small">Contactos del equipo. Las altas y los cambios los hace administración.</p>${errBox()}
+    ${Object.keys(FN).map(f => { const g = trab.filter(c => c.funciones.includes(f)); return g.length ? `<h2>${esc(FN[f])} (${g.length})</h2>${g.map(card).join('')}` : ''; }).join('')}
+    ${trab.some(c => !c.funciones.length) ? `<h2>Recepción</h2>${trab.filter(c => !c.funciones.length).map(card).join('')}` : ''}
+    <h2>Administración</h2>${l.filter(c => c.tipo === 'admin').map(card).join('')}`;
+}
+
 // ---- Fotos (recepción): el chofer entrega las fotos y aquí se suben a la salida y se envían de regalo a los pasajeros
 function vFotos() {
   const d = S.d.fotos; if (!d) return cargandoTxt;
@@ -1238,7 +1295,7 @@ function render() {
   else if (v.startsWith('turno:')) cuerpo = vTurno();
   else if (v.startsWith('fotos:')) cuerpo = vFotoSalida();
   else if (admin()) cuerpo = ({ inicio: vInicioAdmin, armar: vArmar, reservas: vReservas, equipo: vEquipo, pagos: vPagosAdmin, respaldos: vRespaldos })[v]();
-  else cuerpo = (({ inicio: vInicioTrab, agenda: vAgenda, pagos: vPagosTrab, videos: vVideos, reservas: vReservas, armar: vArmar, fotos: vFotos })[v] || vInicioTrab)();
+  else cuerpo = (({ inicio: vInicioTrab, agenda: vAgenda, pagos: vPagosTrab, videos: vVideos, reservas: vReservas, armar: vArmar, fotos: vFotos, fichas: vFichas, equipo: vEquipoLectura })[v] || vInicioTrab)();
   const y = window.scrollY, escritos = S.vistaPintada === v ? valoresEscritos() : {}; // solo si sigue en la misma pantalla
   raiz.innerHTML = cabecera() + `<main id="vista">${cuerpo}</main>` + menu();
   restaurarValores(escritos); S.vistaPintada = v;
@@ -1248,13 +1305,13 @@ function render() {
 }
 function ir(v) {
   if (v === 'inicio' && soloOficina()) v = inicioRecep();
-  if ((v === 'reservas' && !permiso('reservas')) || (v === 'armar' && !permiso('balsas')) || ((v === 'fotos' || v.startsWith('fotos:')) && !permiso('fotos'))) v = soloOficina() ? inicioRecep() : 'inicio';
+  if (((v === 'reservas' || v === 'fichas') && !permiso('reservas')) || (v === 'armar' && !permiso('balsas')) || ((v === 'fotos' || v.startsWith('fotos:')) && !permiso('fotos')) || (v === 'equipo' && !admin() && !recepcion())) v = soloOficina() ? inicioRecep() : 'inicio';
   S.vista = v; S.error = ''; if ((v === 'armar' || v === 'fotos') && !S.fecha) S.fecha = S.hoy;
   S.d = { ...S.d, dia: v === 'armar' ? null : S.d.dia };
   window.scrollTo(0, 0); render(); refrescar(true);
 }
 // Cada aviso lleva a su pantalla: turno:<id> · armar:<fecha> · reservas · pagos · agenda · avisos · inicio
-const SOLO_ADMIN = new Set(['equipo']), SOLO_TRAB = new Set(['agenda']);
+const SOLO_ADMIN = new Set([]), SOLO_TRAB = new Set(['agenda']);
 function irRuta(r) {
   if (!r || !S.cuenta) return;
   const [k, arg] = r.split(':');
@@ -1264,7 +1321,7 @@ function irRuta(r) {
   if (SOLO_TRAB.has(k) && admin()) return ir('inicio');
   if (k === 'respaldos') return admin() ? ir('respaldos') : ir('inicio');
   if (k === 'videos') return admin() ? ir('inicio') : ir('videos');
-  if (['inicio', 'reservas', 'equipo', 'pagos', 'agenda', 'avisos', 'fotos'].includes(k)) return ir(k);
+  if (['inicio', 'reservas', 'equipo', 'pagos', 'agenda', 'avisos', 'fotos', 'fichas'].includes(k)) return ir(k);
   ir('inicio');
 }
 
@@ -1272,6 +1329,7 @@ function irRuta(r) {
 const A = {
   ir: el => ir(el.dataset.v),
   armarDia: el => { S.fecha = el.dataset.f; ir('armar'); },
+  fichasFiltro: el => { S.fichasFiltro = el.dataset.k; render(); },
   dia: el => { const n = +el.dataset.n; S.fecha = n === 0 ? S.hoy : sumaDias(S.fecha, n); S.d.dia = null; S.d.fotos = null; render(); refrescar(true); },
   periodo: el => { S.periodo = el.dataset.p; refrescar(true); },
   salir: async () => { await desvincularPush(); cerrarSesion(); },
@@ -1445,6 +1503,7 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card.tocable')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('change', e => {
   const t = e.target, c = t.dataset.c; if (!c) return;
+  if (c === 'fichasBusca') { S.fichasBusca = t.value; const p = t.selectionStart; render(); const i = $('[data-c=fichasBusca]'); if (i) { i.focus(); try { i.setSelectionRange(p, p); } catch {} } return; }
   if (c === 'fecha') { if (t.value) { S.fecha = t.value; S.d.dia = null; S.d.fotos = null; render(); refrescar(true); } return; }
   if (c === 'ck') { const id = t.dataset.id, l = new Set(marcas(id)); t.checked ? l.add(+t.dataset.i) : l.delete(+t.dataset.i); store.set('mra_ck_' + id, JSON.stringify([...l])); return; }
   const hacer = { puesto: () => ejecutar(() => post('asignar', { bajada_id: +t.dataset.sid, puesto: t.dataset.p, trabajador_id: t.value ? +t.value : null })),
@@ -1521,7 +1580,9 @@ document.addEventListener('submit', e => {
     } catch (err) { S.error = errorTxt(err); render(); }
   });
 });
-document.addEventListener('input', e => { const x = e.target; if (x.dataset && x.dataset.rsv) calcGrupo(); if (x.dataset && 'calc' in x.dataset) { const o = document.getElementById('vc-' + x.id.slice(3)); if (o) o.innerHTML = calcPrecio(x.value, +x.dataset.calc); } });
+document.addEventListener('input', e => { const x = e.target;
+  if (x.dataset && x.dataset.c === 'fichasBusca') { S.fichasBusca = x.value; const p = x.selectionStart; render(); const i = $('[data-c=fichasBusca]'); if (i) { i.focus(); try { i.setSelectionRange(p, p); } catch {} } return; }
+  if (x.dataset && x.dataset.rsv) calcGrupo(); if (x.dataset && 'calc' in x.dataset) { const o = document.getElementById('vc-' + x.id.slice(3)); if (o) o.innerHTML = calcPrecio(x.value, +x.dataset.calc); } });
 document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.rsv) calcGrupo(); if (e.target.id === 'fotos-in' && e.target.files.length) subirFotos(e.target.dataset.tid, e.target.files); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pulso(); limpiarBandeja(); } });
 document.addEventListener('focusout', () => { if (pendiente) { pendiente = false; setTimeout(() => { if (!editando()) refrescar(true); }, 50); } });

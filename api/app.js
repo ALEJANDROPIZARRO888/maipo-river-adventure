@@ -106,7 +106,7 @@ async function dia({ q, yo, query }) {
   const { salidas, sinSalida } = await salidasDe(fecha, fecha);
   const ids = salidas.map(s => s.id);
   const [turnos, pub, nuevas] = await Promise.all([
-    q`select t.id, t.bajada_id, t.puesto, t.funcion, t.estado, t.trabajador_id, t.tarifa, t.motivo_rechazo, c.nombre
+    q`select t.id, t.bajada_id, t.puesto, t.funcion, t.estado, t.trabajador_id, t.tarifa, t.motivo_rechazo, c.nombre, c.telefono
       from turnos t join cuentas c on c.id = t.trabajador_id where t.bajada_id = any(${ids}::int[]) order by t.id`,
     q`select b.id, b.publicada_en, c.nombre as publicada_por from bajadas b left join cuentas c on c.id = b.publicada_por where b.id = any(${ids}::int[])`,
     q`select count(*)::int as n from reservas where estado = 'nueva'`
@@ -179,7 +179,11 @@ async function avisosDe({ q, yo }) {
 }
 
 async function equipo({ q, yo }) {
-  soloAdmin(yo);
+  if (yo.tipo !== 'admin') {
+    if (!(yo.permisos || []).length) throw new Fallo(403, 'Solo para cuentas de administración.');
+    const gente = await q`select id, tipo, nombre, correo, telefono, funciones, permisos from cuentas where activa and not pendiente order by tipo desc, nombre`;
+    return { equipo: gente, lectura: true };
+  }
   const gente = await q`select c.id, c.tipo, c.usuario, c.nombre, c.correo, c.telefono, c.funciones, c.permisos, c.activa, c.es_maestra, c.verificada, c.pendiente, c.registrada,
       (select count(*)::int from turnos t where t.trabajador_id = c.id and t.estado in ('cerrado', 'pagado') and date_trunc('month', t.cerrado_en) = date_trunc('month', now())) as mes,
       (select count(*)::int from turnos t where t.trabajador_id = c.id and t.estado in ('asignado', 'aceptado', 'cerrado', 'pagado')) as carga

@@ -137,9 +137,6 @@
         <div><label for="tel"><span id="lPhone"></span> *</label><input type="tel" id="tel" placeholder="+56 9 1234 5678" autocomplete="tel" maxlength="40"></div>
         <div><label for="peso"><span id="lPeso"></span> *</label><input type="text" inputmode="decimal" id="peso" maxlength="6" placeholder="70"><div class="note" id="nPeso"></div></div>
         <div><label for="mail">Email *</label><input type="email" id="mail" autocomplete="email" maxlength="160"></div>
-        <div class="full"><span class="lab"><span id="lIdioma"></span> *</span>
-          <div class="opts" id="oIdioma" role="radiogroup"><button type="button" class="op" data-v="es" role="radio" id="opEs"></button><button type="button" class="op" data-v="en" role="radio" id="opEn"></button><button type="button" class="op" data-v="otro" role="radio" id="opOtro"></button></div>
-          <input type="text" id="idiomaOtro" maxlength="40" hidden style="margin-top:8px"></div>
       </div>
     </section>
 
@@ -428,10 +425,6 @@
     $('s2').textContent = T.s2; $('lName').textContent = T.name; $('lId').textContent = T.id; $('lNat').textContent = T.nat; $('lBirth').textContent = T.birth;
     $('lPhone').textContent = T.phone; $('lPeso').textContent = T.peso; $('nPeso').textContent = T.pesoNota;
     $('name').placeholder = 'Camila Fuentes Rojas'; $('mail').placeholder = T.emailHint;
-    $('lIdioma').textContent = T.idioma; $('opEs').textContent = T.es; $('opEn').textContent = T.en; $('opOtro').textContent = T.otro;
-    // En inglés la plantilla pone primero English.
-    if (st.lang === 'EN') $('oIdioma').insertBefore($('opEn'), $('opEs')); else $('oIdioma').insertBefore($('opEs'), $('opEn'));
-    marcar($('oIdioma'), st.idioma); $('idiomaOtro').hidden = st.idioma !== 'otro'; $('idiomaOtro').placeholder = T.otroHint;
     $('edadNota').textContent = a === null ? T.ageNone : (menor ? T.yearsMinor(a) : T.years(a));
     // 3
     $('s3').textContent = T.s3;
@@ -489,7 +482,6 @@
   ['nac', 'firma', 'name', 'rut', 'apoNom', 'apoRut', 'grupo'].forEach(function (id) { $(id).addEventListener('input', render); });
   $('nac').addEventListener('change', render);
   $('oEmb').addEventListener('click', function (e) { var b = e.target.closest('.op'); if (b) { st.embarque = st.embarque === b.dataset.v ? null : b.dataset.v; render(); } });
-  $('oIdioma').addEventListener('click', function (e) { var b = e.target.closest('.op'); if (b) { st.idioma = b.dataset.v; render(); if (st.idioma === 'otro') $('idiomaOtro').focus(); } });
   $('oImagen').addEventListener('click', function (e) { var b = e.target.closest('.op'); if (b) { st.imagen = b.dataset.v === 'si'; render(); } });
   $('cDatos').onclick = function () { st.datos = !st.datos; setChk('cDatos', st.datos); };
   $('cConsent').onclick = function () { st.consent = !st.consent; setChk('cConsent', st.consent); };
@@ -507,7 +499,6 @@
     if (digitos($('tel').value) < 6) return fail('tel', $('tel'));
     if (!(peso >= 10 && peso <= 250)) return fail('peso', $('peso'));
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return fail('mail', $('mail'));
-    if (!st.idioma || (st.idioma === 'otro' && !$('idiomaOtro').value.trim())) return fail('idioma', st.idioma === 'otro' ? $('idiomaOtro') : $('oIdioma'));
     if (!$('c1n').value.trim() || digitos($('c1t').value) < 6) return fail('contacto', !$('c1n').value.trim() ? $('c1n') : $('c1t'));
     if ($('c2t').value.trim() && digitos($('c2t').value) < 6) return fail('contacto', $('c2t'));
     var salud = {}, malo = null;
@@ -529,7 +520,7 @@
     var c1 = $('c1n').value.trim(), c1p = $('c1p').value.trim(), c1t = $('c1t').value.trim();
     var contactos = [{ nombre: c1, parentesco: c1p, telefono: c1t }];
     if ($('c2n').value.trim() || $('c2t').value.trim()) contactos.push({ nombre: $('c2n').value.trim(), parentesco: $('c2p').value.trim(), telefono: $('c2t').value.trim() });
-    var idioma = st.idioma === 'es' ? 'Español' : st.idioma === 'en' ? 'Inglés' : $('idiomaOtro').value.trim();
+    var idioma = st.lang === 'EN' ? 'Inglés' : 'Español'; // el idioma es el que eligió arriba (ES / EN)
     var texto = declaracion(T) + '\n' + T.imagen + ': ' + (st.imagen ? T.imgSi : T.imgNo) + ' ' + T.imagenNota + '\n' + T.datosT + ' ' + T.datos;
 
     st.busy = true; $('msg').textContent = ''; render();
@@ -556,10 +547,10 @@
   });
 
   $('another').onclick = function () {
-    ['name', 'rut', 'nac', 'tel', 'mail', 'nat', 'peso', 'idiomaOtro', 'c1n', 'c1p', 'c1t', 'c2n', 'c2p', 'c2t', 'apoNom', 'apoRut', 'apoPar', 'firma', 'acomp'].forEach(function (id) { $(id).value = ''; });
+    ['name', 'rut', 'nac', 'tel', 'mail', 'nat', 'peso', 'c1n', 'c1p', 'c1t', 'c2n', 'c2p', 'c2t', 'apoNom', 'apoRut', 'apoPar', 'firma', 'acomp'].forEach(function (id) { $(id).value = ''; });
     $('salud').querySelectorAll('input').forEach(function (i) { i.value = ''; });
     SALUD.forEach(function (x) { st.salud[x[0]] = null; });
-    st.consent = false; st.datos = false; st.imagen = null; st.idioma = null; setChk('cConsent', false); setChk('cDatos', false); $('msg').textContent = ''; pad.borrar();
+    st.consent = false; st.datos = false; st.imagen = null; setChk('cConsent', false); setChk('cDatos', false); $('msg').textContent = ''; pad.borrar();
     $('sent').style.display = 'none'; $('form').style.display = 'block'; render(); window.scrollTo(0, 0);
   };
 

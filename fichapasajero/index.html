@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Ficha de pasajero — Maipo River Adventure</title>
+<title>Ficha de inscripción — Maipo River Adventure</title>
 <link rel="icon" href="/favicon.ico">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -68,6 +68,28 @@
   .foot { padding:14px; border:1px dashed var(--line); font-size:12.5px; line-height:1.55; color:var(--muted); }
   .hp { position:absolute; left:-9999px; width:1px; height:1px; opacity:0; }
   .back { display:inline-block; margin-bottom:14px; font-size:13px; }
+  .sec { margin:0 0 26px; }
+  .bar { background:#1f4e79; color:#fff; font:600 15px 'Barlow Condensed',sans-serif; letter-spacing:.04em; text-transform:uppercase; padding:8px 12px; margin:0 0 14px; }
+  .ro { display:flex; gap:10px; flex-wrap:wrap; font-size:14px; padding:6px 0; border-bottom:1px solid var(--line); margin-bottom:6px; }
+  .ro[hidden] { display:none; }
+  .ro span { color:var(--muted); min-width:130px; } .ro b { font-weight:600; }
+  .lab { display:block; font-size:12px; margin-bottom:5px; color:rgba(29,31,32,.72); }
+  .opts { display:flex; flex-wrap:wrap; gap:8px; }
+  .op { font:500 14px Barlow,sans-serif; min-height:44px; padding:0 16px; border:1px solid var(--line); background:var(--surface); color:var(--text); cursor:pointer; }
+  .op[aria-checked=true] { background:#1f4e79; border-color:#1f4e79; color:#fff; }
+  .op.err, .sn.err .op { border-color:#b3261e; }
+  .contacto { display:grid; grid-template-columns:26px 1.4fr 1fr 1fr; gap:10px; align-items:end; margin-bottom:12px; }
+  .contacto .num { font:600 15px 'Barlow Condensed',sans-serif; padding-bottom:12px; color:var(--a700); }
+  .srow { display:grid; grid-template-columns:1fr auto; gap:6px 14px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); }
+  .srow .q { font-size:14.5px; font-weight:500; }
+  .srow .sn { display:flex; gap:6px; } .srow .sn .op { min-width:58px; min-height:40px; padding:0 10px; }
+  .srow input { grid-column:1 / -1; min-height:42px; }
+  .linea { margin:16px 0 6px; } .linea b { display:block; font-size:14px; margin-bottom:8px; }
+  #cDatos, #cConsent { margin-top:10px; font-size:13.5px; line-height:1.45; }
+  .consent { max-height:none; }
+  .consent .yo { font-weight:600; color:#1f4e79; }
+  .firmas { margin-top:18px; }
+  @media (max-width:560px) { .contacto { grid-template-columns:22px 1fr; } .contacto > div:not(.num) { grid-column:2; } .contacto .num { align-self:start; padding:28px 0 0; } }
 </style>
 </head>
 <body>
@@ -90,54 +112,92 @@
 
   <form id="form" novalidate autocomplete="on">
     <input class="hp" type="text" name="website" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-    <div class="grid">
-      <div class="full" id="salidaBox" hidden><label for="salidaSel"><span id="lSalida"></span> *</label><select id="salidaSel"></select><div class="note" id="nSalida"></div></div>
-      <div class="full"><label for="name"><span id="lName"></span> *</label><input type="text" id="name" autocomplete="name" maxlength="120"></div>
-      <div><label for="rut"><span id="lId"></span> *</label><input type="text" id="rut" placeholder="12.345.678-9" maxlength="40"></div>
-      <div><label for="nac"><span id="lBirth"></span> *</label><input type="date" id="nac"><div class="note" id="edadNota"></div></div>
-      <div><label for="tel"><span id="lPhone"></span> *</label><input type="tel" id="tel" placeholder="+56 9 1234 5678" autocomplete="tel" maxlength="40"></div>
-      <div><label for="mail">Email *</label><input type="email" id="mail" autocomplete="email" maxlength="160"></div>
-      <div><label for="nat" id="lNat"></label><input type="text" id="nat" placeholder="Chile" maxlength="60"></div>
-      <div><label for="idioma" id="lLangPref"></label><input type="text" id="idioma" maxlength="40"></div>
-      <div class="full"><label for="emg"><span id="lEmg"></span> *</label><input type="text" id="emg" maxlength="200"></div>
-      <div class="full"><label for="med" id="lMed"></label><textarea id="med" maxlength="1000"></textarea></div>
-      <div class="full"><label for="grupo" id="lGrupo"></label><input type="text" id="grupo" maxlength="80" autocomplete="organization"><div class="note" id="nGrupo"></div></div>
-      <div class="full"><label for="acomp" id="lAcomp"></label><input type="text" id="acomp" maxlength="300"></div>
-    </div>
 
-    <div class="checks">
-      <button type="button" class="chk" id="cNada" role="checkbox" aria-checked="true"><span class="box">✓</span><span id="lNada"></span></button>
-      <button type="button" class="chk" id="cFoto" role="checkbox" aria-checked="true"><span class="box">✓</span><span id="lFoto"></span></button>
-    </div>
-
-    <div class="guardian" id="guardian">
-      <div class="kicker" id="tGuardian"></div>
-      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:13px">
-        <div><label for="apoNom"><span id="lApoNom"></span> *</label><input type="text" id="apoNom" maxlength="120"></div>
-        <div><label for="apoRut"><span id="lApoRut"></span> *</label><input type="text" id="apoRut" maxlength="60"></div>
+    <section class="sec">
+      <h2 class="bar" id="s1"></h2>
+      <div class="ro"><span id="lAct"></span><b id="vAct"></b></div>
+      <div class="ro" id="roFecha" hidden><span id="lFecha"></span><b id="vFecha"></b></div>
+      <div class="grid">
+        <div class="full" id="salidaBox" hidden><label for="salidaSel"><span id="lSalida"></span> *</label><select id="salidaSel"></select><div class="note" id="nSalida"></div></div>
+        <div class="full"><span class="lab" id="lEmb"></span>
+          <div class="opts" id="oEmb" role="radiogroup"><button type="button" class="op" data-v="san_alfonso" role="radio">San Alfonso</button><button type="button" class="op" data-v="melocoton" role="radio">El Melocotón</button></div>
+          <div class="note" id="nEmb"></div></div>
+        <div class="full"><label for="grupo" id="lGrupo"></label><input type="text" id="grupo" maxlength="80" autocomplete="organization"><div class="note" id="nGrupo"></div></div>
+        <div class="full"><label for="acomp" id="lAcomp"></label><input type="text" id="acomp" maxlength="300"></div>
       </div>
-      <div class="note" id="tApoNote"></div>
-    </div>
+    </section>
 
-    <div class="bp">
-      <i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i>
-      <div class="kicker" id="tConsentTitle" style="margin-bottom:10px"></div>
-      <div class="consent" id="consentText" tabindex="0"></div>
-      <button type="button" class="chk" id="cConsent" role="checkbox" aria-checked="false" style="margin-top:14px;font-size:13.5px;line-height:1.45"><span class="box"></span><span id="lConsent"></span></button>
-      <div style="margin-top:14px">
+    <section class="sec">
+      <h2 class="bar" id="s2"></h2>
+      <div class="grid">
+        <div class="full"><label for="name"><span id="lName"></span> *</label><input type="text" id="name" autocomplete="name" maxlength="120"></div>
+        <div><label for="rut"><span id="lId"></span> *</label><input type="text" id="rut" placeholder="12.345.678-9" maxlength="40"></div>
+        <div><label for="nat"><span id="lNat"></span> *</label><input type="text" id="nat" placeholder="Chile" maxlength="60" autocomplete="country-name"></div>
+        <div><label for="nac"><span id="lBirth"></span> *</label><input type="date" id="nac"><div class="note" id="edadNota"></div></div>
+        <div><label for="tel"><span id="lPhone"></span> *</label><input type="tel" id="tel" placeholder="+56 9 1234 5678" autocomplete="tel" maxlength="40"></div>
+        <div><label for="peso"><span id="lPeso"></span> *</label><input type="text" inputmode="decimal" id="peso" maxlength="6" placeholder="70"><div class="note" id="nPeso"></div></div>
+        <div><label for="mail">Email *</label><input type="email" id="mail" autocomplete="email" maxlength="160"></div>
+        <div class="full"><span class="lab"><span id="lIdioma"></span> *</span>
+          <div class="opts" id="oIdioma" role="radiogroup"><button type="button" class="op" data-v="es" role="radio" id="opEs"></button><button type="button" class="op" data-v="en" role="radio" id="opEn"></button><button type="button" class="op" data-v="otro" role="radio" id="opOtro"></button></div>
+          <input type="text" id="idiomaOtro" maxlength="40" hidden style="margin-top:8px"></div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <h2 class="bar" id="s3"></h2>
+      <div class="contacto"><div class="num">1</div>
+        <div><label for="c1n"><span class="lN"></span> *</label><input type="text" id="c1n" maxlength="120"></div>
+        <div><label for="c1p"><span class="lP"></span></label><input type="text" id="c1p" maxlength="60"></div>
+        <div><label for="c1t"><span class="lT"></span> *</label><input type="tel" id="c1t" maxlength="40" placeholder="+56 9"></div></div>
+      <div class="contacto"><div class="num">2</div>
+        <div><label for="c2n"><span class="lN"></span></label><input type="text" id="c2n" maxlength="120"></div>
+        <div><label for="c2p"><span class="lP"></span></label><input type="text" id="c2p" maxlength="60"></div>
+        <div><label for="c2t"><span class="lT"></span></label><input type="tel" id="c2t" maxlength="40" placeholder="+56 9"></div></div>
+    </section>
+
+    <section class="sec">
+      <h2 class="bar" id="s4"></h2>
+      <div class="note" id="nSalud" style="margin:-4px 0 10px"></div>
+      <div id="salud"></div>
+    </section>
+
+    <section class="sec">
+      <h2 class="bar" id="s5"></h2>
+      <div class="guardian" id="guardian">
+        <div class="kicker" id="tGuardian"></div>
+        <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:13px">
+          <div><label for="apoNom"><span id="lApoNom"></span> *</label><input type="text" id="apoNom" maxlength="120"></div>
+          <div><label for="apoRut"><span id="lApoRut"></span> *</label><input type="text" id="apoRut" maxlength="60"></div>
+          <div><label for="apoPar"><span id="lApoPar"></span> *</label><input type="text" id="apoPar" maxlength="60"></div>
+        </div>
+        <div class="note" id="tApoNote"></div>
+      </div>
+      <div class="bp">
+        <i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i>
+        <div class="consent" id="consentText" tabindex="0"></div>
+      </div>
+      <div class="linea"><b id="lImagen"></b>
+        <div class="opts" id="oImagen" role="radiogroup"><button type="button" class="op" data-v="si" role="radio" id="opImgSi"></button><button type="button" class="op" data-v="no" role="radio" id="opImgNo"></button></div>
+        <div class="note" id="nImagen"></div></div>
+      <button type="button" class="chk" id="cDatos" role="checkbox" aria-checked="false"><span class="box"></span><span><b id="lDatosT"></b> <span id="lDatos"></span></span></button>
+      <button type="button" class="chk" id="cConsent" role="checkbox" aria-checked="false"><span class="box"></span><span id="lConsent"></span></button>
+      <div class="bp firmas">
+        <i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i>
+        <div class="kicker" id="tFirma" style="margin-bottom:10px"></div>
         <label for="firma"><span id="lSign"></span> *</label>
         <input type="text" id="firma" class="sign" maxlength="120" autocomplete="off">
         <div class="note" id="firmaNota" style="font-size:11.5px"></div>
+        <div style="margin-top:14px">
+          <label id="lDibujo"></label>
+          <div class="pad-wrap"><canvas id="pad" aria-label="Recuadro para firmar con el dedo, lápiz o mouse" role="img"></canvas><span class="pad-linea" aria-hidden="true"></span><span class="pad-x" aria-hidden="true">✕</span></div>
+          <div class="pad-acc"><span class="note" id="padNota"></span><button type="button" class="pad-borrar" id="padBorrar"></button></div>
+        </div>
       </div>
-      <div style="margin-top:14px">
-        <label id="lDibujo"></label>
-        <div class="pad-wrap"><canvas id="pad" aria-label="Recuadro para firmar con el dedo, lápiz o mouse" role="img"></canvas><span class="pad-linea" aria-hidden="true"></span><span class="pad-x" aria-hidden="true">✕</span></div>
-        <div class="pad-acc"><span class="note" id="padNota"></span><button type="button" class="pad-borrar" id="padBorrar"></button></div>
-      </div>
-    </div>
+    </section>
 
     <button type="submit" class="btn" id="submit"></button>
     <div class="msg" id="msg" role="status" aria-live="polite"></div>
+    <div class="note" id="nPdf" style="text-align:center"></div>
   </form>
 
   <div id="sent">
@@ -180,70 +240,92 @@
     });
     sel.innerHTML = html; sel.value = previo && sel.querySelector('option[value="' + previo + '"]') ? previo : porDefecto;
   }
-  var st = { lang: (navigator.language || '').toLowerCase().indexOf('en') === 0 ? 'EN' : 'ES', nada: true, foto: true, consent: false, sentName: '', info: null, busy: false };
+
+  // Declaración de salud y experiencia (mismos puntos que la ficha oficial). det: 2 = hay que especificar si es "Sí"; 1 = opcional; 0 = sin detalle.
+  var SALUD = [['nada', 0], ['experiencia', 1], ['seguro', 1], ['alergias', 2], ['medicamentos', 2], ['cronica', 2], ['lesion', 2], ['embarazada', 1], ['dieta', 2], ['otros', 2]];
+  var st = { lang: (navigator.language || '').toLowerCase().indexOf('en') === 0 ? 'EN' : 'ES', consent: false, datos: false, imagen: null, idioma: null, embarque: null, salud: {}, sentName: '', info: null, busy: false };
+  SALUD.forEach(function (x) { st.salud[x[0]] = null; });
 
   var TX = {
     ES: {
-      kicker: 'Registro de pasajero · Maipo River Adventure', title: 'Ficha e inscripción',
-      name: 'Nombre completo', id: 'RUT o pasaporte', birth: 'Fecha de nacimiento', phone: 'Teléfono',
-      emailHint: 'aquí te llegan las fotos y tu consentimiento', nat: 'Nacionalidad',
-      langPref: 'Idioma preferido en el río', langHint: 'Español / English',
-      emg: 'Contacto de emergencia (nombre y teléfono)', emgHint: 'Marta Fuentes — +56 9 8712 4409',
+      kicker: 'Maipo River Adventure SpA · Prestador de servicios de turismo aventura', title: 'Ficha de inscripción y aceptación del riesgo',
+      s1: '1. Datos de la actividad', act: 'Actividad', actV: 'Rafting río Maipo, clase III–IV', fecha: 'Fecha y hora',
+      emb: 'Embarque', embNota: 'Recorrido: descenso guiado desde el embarque marcado hasta San José de Maipo (salida y llegada: Base San José de Maipo). No requiere experiencia previa. Si no sabes tu embarque, déjalo en blanco: lo marca tu guía.',
       salida: '¿En qué salida vas?', salidaNota: 'Así tu guía te ve en su lista.', hoy: 'Hoy', manana: 'Mañana',
       grupo: '¿Vienes en grupo? Nombre del grupo o empresa (opcional)', grupoHint: 'Ej.: Panadería Carlitos', grupoNota: 'Todos los del grupo deben escribir el mismo nombre: así intentamos dejarlos en la misma balsa, si hay espacio.',
       acomp: 'Con quién vienes (opcional)', acompHint: 'Ej.: Juan Pérez, María Soto',
-      anotherG: function (g) { return 'Registrar a otra persona de ' + g; }, share: 'Copiar el link para tu grupo', shared: 'Link copiado: compártelo por WhatsApp con tu grupo. Ya viene con el nombre del grupo.',
-      med: 'Condiciones médicas, medicamentos o lesiones',
-      medHint: 'Escribe «ninguna» si no aplica. Esto lo lee tu guía antes de subir a la balsa.',
-      nada: 'Sé nadar', foto: 'Autorizo el uso de mi imagen',
-      guardian: 'Datos del apoderado · obligatorio para menores de 18', apoNom: 'Nombre del apoderado', apoRut: 'RUT y parentesco',
-      apoRutHint: '12.345.678-9 — madre', apoNote: 'El apoderado firma en nombre del menor escribiendo su propio nombre completo más abajo.',
-      consentTitle: 'Consentimiento de seguridad',
-      consentCheck: 'He leído y acepto el consentimiento de seguridad y la política de uso de imagen.',
-      sign: 'Escribe tu nombre completo como firma electrónica', signHint: 'Tu nombre completo, tal como en tu documento',
+      s2: '2. Datos personales', name: 'Nombre completo', id: 'RUT o pasaporte', nat: 'Nacionalidad', birth: 'Fecha de nacimiento', phone: 'Teléfono',
+      peso: 'Peso (kg)', pesoNota: 'Para elegir el chaleco y armar las balsas.', emailHint: 'aquí te llega tu ficha en PDF y las fotos',
+      idioma: 'Idioma', es: 'Español', en: 'Inglés', otro: 'Otro', otroHint: '¿Cuál?',
+      s3: '3. Contacto en caso de urgencia (que no participe en la bajada)', cN: 'Nombre', cP: 'Parentesco', cT: 'Teléfono',
+      s4: '4. Declaración de salud y experiencia', saludNota: 'Responde Sí o No en cada punto. Tu guía lo lee antes de subir a la balsa.', si: 'Sí', no: 'No', esp: 'Especifica', espOpc: 'Especifica (opcional)',
+      salud: { nada: '¿Sabe nadar?', experiencia: 'Experiencia en rafting', seguro: '¿Cuenta con seguro?', alergias: 'Alergias', medicamentos: 'Medicamentos',
+        cronica: 'Enfermedad crónica (corazón, asma, epilepsia, diabetes)', lesion: 'Lesión u operación reciente', embarazada: 'Embarazada', dieta: 'Régimen alimenticio especial', otros: 'Otros' },
+      s5: '5. Declaración y aceptación del riesgo',
+      yo: 'Yo,', rutPas: 'RUT/pasaporte', enRep: 'en representación del menor', blancoN: '(tu nombre)', blancoR: '(tu RUT o pasaporte)',
+      decl: 'declaro conocer y entender los riesgos que envuelve la participación en esta actividad (entre ellos caídas al agua, volcamiento, hipotermia, golpes contra rocas y lesiones), los cuales no pueden ser completamente eliminados aun cuando exista el cumplimiento de estándares de seguridad acreditados por el prestador, cuya finalidad es disminuirlos. Participo en forma libre y voluntaria, declaro que la información de salud entregada es verdadera, y me comprometo a usar casco y chaleco en todo momento y a acatar las instrucciones de la empresa y del guía a cargo. Es deber del prestador informar las condiciones y requisitos de la actividad, y de los participantes informarse adecuadamente de ellas.',
+      imagen: 'Uso de imagen', imgSi: 'Autorizo', imgNo: 'No autorizo', imagenNota: 'el uso de mi imagen en la web y redes sociales de la empresa.',
+      datosT: 'Datos personales:', datos: 'Autorizo el uso de mis datos, incluidos los de salud, solo para esta actividad y para atender emergencias.',
+      consentCheck: 'He leído la declaración y acepto los riesgos de la actividad.',
+      guardian: 'Menor de edad: completa y firma el padre, madre o tutor que lo acompaña', apoNom: 'Nombre del tutor', apoRut: 'RUT', apoPar: 'Parentesco', apoParHint: 'Madre, padre…',
+      apoNote: 'El tutor firma más abajo con su propio nombre, en representación del menor.',
+      firmaP: 'Firma participante', firmaT: 'Firma padre, madre o tutor',
+      sign: 'Escribe tu nombre completo como firma electrónica', signT: 'Nombre completo del tutor como firma electrónica', signHint: 'Tu nombre completo, tal como en tu documento',
       dibujo: 'Firma aquí con tu dedo, lápiz o mouse', padVacio: 'Dibuja tu firma en el recuadro.', padOk: 'Firma dibujada ✓', borrar: 'Borrar',
-      submit: 'Enviar ficha', sending: 'Enviando…',
+      submit: 'Enviar ficha', sending: 'Enviando…', pdfNota: 'Al enviar, tu ficha firmada se guarda en PDF y te llega una copia al correo.',
       sentTitle: '¡Listo, nos vemos en el río!', next: 'Qué pasa ahora', another: 'Registrar a otra persona',
       ageNone: 'La usamos para el chaleco y la charla de seguridad',
-      years: function (n) { return n + ' años'; }, yearsMinor: function (n) { return n + ' años · necesitamos los datos de tu apoderado'; },
-      signOk: 'Firma válida · queda registrada con fecha, hora e IP', signBad: 'Escribe nombre y apellido, como aparece en tu documento',
-      sentBody: function (n) { return (n || 'Tu ficha') + ', tu registro quedó guardado y tu guía ya puede ver tus datos. Te enviamos una copia del consentimiento a tu correo.'; },
-      steps: ['Llega 20 minutos antes a la base, en San Alfonso.', 'Trae traje de baño, toalla y una muda seca. El casco, el chaleco y el traje los ponemos nosotros.', 'Tu guía dará la charla de seguridad antes de subir a la balsa.'],
+      years: function (n) { return n + ' años'; }, yearsMinor: function (n) { return n + ' años · completa los datos del tutor en el punto 5'; },
+      signOk: 'Firma válida · queda registrada con fecha, hora e IP', signBad: 'Escribe nombre y apellido, como aparece en el documento',
+      sentBody: function (n) { return (n || 'Tu ficha') + ', tu ficha quedó guardada y tu guía ya puede ver tus datos. Te enviamos la ficha firmada en PDF a tu correo.'; },
+      steps: ['Llega 20 minutos antes a la base.', 'Trae traje de baño, toalla y una muda seca. El casco, el chaleco y el traje los ponemos nosotros.', 'Tu guía dará la charla de seguridad antes de subir a la balsa.'],
       foot: 'Después de la bajada te enviamos las fotos del día por correo, de regalo. Si quieres el video del descenso, tu guía te pasará el enlace.',
+      anotherG: function (g) { return 'Registrar a otra persona de ' + g; }, share: 'Copiar el link para tu grupo', shared: 'Link copiado: compártelo por WhatsApp con tu grupo. Ya viene con el nombre del grupo.',
       lineDefault: 'Rafting en el río Maipo',
-      e: { name: 'Escribe tu nombre y apellido.', rut: 'Falta tu RUT o pasaporte.', birth: 'Revisa tu fecha de nacimiento.', tel: 'Falta tu teléfono.', mail: 'Revisa tu correo: ahí te llegan las fotos.', emg: 'Falta el contacto de emergencia.', apo: 'Por ser menor de 18, completa los datos del apoderado.', consent: 'Debes aceptar el consentimiento de seguridad.', dibujo: 'Falta tu firma dibujada en el recuadro.', sign: 'Escribe tu nombre completo como firma.', net: 'No pudimos enviar la ficha. Revisa tu conexión e inténtalo otra vez.', rate: 'Demasiados envíos seguidos. Espera unos minutos e inténtalo de nuevo.' },
-      consentText: 'Declaro conocer que el descenso en el río Maipo es una actividad de riesgo que se realiza en un medio natural cambiante, y que participo de forma libre y voluntaria. He informado verazmente mi estado de salud, mis condiciones médicas y si sé nadar. Me comprometo a usar en todo momento el casco, el chaleco de flotación y el traje entregados por la empresa, y a seguir las instrucciones del guía a cargo de mi balsa y del kayak de seguridad, tanto en la charla previa como durante el descenso. Autorizo a Maipo River Adventure a suspender, acortar o modificar el descenso por condiciones de caudal, clima o seguridad, sin derecho a devolución cuando la actividad ya haya comenzado. Libero a la empresa y a su personal de responsabilidad por daños derivados del incumplimiento de estas instrucciones o de la omisión de información sobre mi salud. Al escribir mi nombre completo y marcar la casilla firmo este documento electrónicamente, con la misma validez que una firma manuscrita, quedando registrados la fecha, la hora y la dirección IP del envío.'
+      e: { name: 'Escribe tu nombre y apellido.', rut: 'Falta tu RUT o pasaporte.', nat: 'Falta tu nacionalidad.', birth: 'Revisa tu fecha de nacimiento.', tel: 'Falta tu teléfono.', peso: 'Escribe tu peso en kilos.', mail: 'Revisa tu correo: ahí te llega tu ficha.', idioma: 'Marca tu idioma.',
+        contacto: 'Falta el contacto de urgencia: nombre y teléfono de alguien que no vaya en la bajada.', salud: 'Responde Sí o No en todos los puntos de salud y especifica los que marcaste Sí.', apo: 'Por ser menor de 18, completa nombre, RUT y parentesco del tutor.',
+        imagen: 'Marca si autorizas o no el uso de tu imagen.', datos: 'Debes autorizar el uso de tus datos para esta actividad.', consent: 'Debes aceptar la declaración de riesgo.', dibujo: 'Falta tu firma dibujada en el recuadro.', sign: 'Escribe el nombre completo como firma.',
+        net: 'No pudimos enviar la ficha. Revisa tu conexión e inténtalo otra vez.', rate: 'Demasiados envíos seguidos. Espera unos minutos e inténtalo de nuevo.' }
     },
     EN: {
-      kicker: 'Passenger registration · Maipo River Adventure', title: 'Registration form',
-      name: 'Full name', id: 'ID or passport number', birth: 'Date of birth', phone: 'Phone',
-      emailHint: 'where we send your photos and signed consent', nat: 'Nationality',
-      langPref: 'Preferred language on the river', langHint: 'English / Español',
-      emg: 'Emergency contact (name and phone)', emgHint: 'Marta Fuentes — +56 9 8712 4409',
+      kicker: 'Maipo River Adventure SpA · Adventure tourism provider', title: 'Registration and risk acceptance form',
+      s1: '1. Activity details', act: 'Activity', actV: 'Maipo River rafting, class III–IV', fecha: 'Date and time',
+      emb: 'Put-in', embNota: 'Route: guided descent from the marked put-in to San José de Maipo (start and end point: Base, San José de Maipo). No previous experience required. If you don’t know your put-in, leave it blank: your guide will mark it.',
       salida: 'Which departure are you on?', salidaNota: 'So your guide sees you on the list.', hoy: 'Today', manana: 'Tomorrow',
       grupo: 'Coming as a group? Group or company name (optional)', grupoHint: 'E.g.: Carlitos Bakery', grupoNota: 'Everyone in the group should type the same name: we try to keep you in the same raft if there is room.',
       acomp: 'Who are you coming with? (optional)', acompHint: 'E.g.: John Smith, Mary Jones',
-      anotherG: function (g) { return 'Register another person from ' + g; }, share: 'Copy the link for your group', shared: 'Link copied: share it with your group. It already includes the group name.',
-      med: 'Medical conditions, medication or injuries',
-      medHint: 'Write “none” if not applicable. Your guide reads this before you board.',
-      nada: 'I can swim', foto: 'I allow use of my image',
-      guardian: 'Guardian details · required for under 18', apoNom: 'Guardian full name', apoRut: 'ID and relationship',
-      apoRutHint: '12.345.678-9 — mother', apoNote: 'The guardian signs on behalf of the minor by typing their own full name below.',
-      consentTitle: 'Safety consent',
-      consentCheck: 'I have read and accept the safety consent and the image use policy.',
-      sign: 'Type your full name as your electronic signature', signHint: 'Your full legal name',
+      s2: '2. Personal details', name: 'Full name', id: 'ID or passport No.', nat: 'Nationality', birth: 'Date of birth', phone: 'Phone',
+      peso: 'Weight (kg)', pesoNota: 'To pick your life jacket and balance the rafts.', emailHint: 'where we send your PDF form and photos',
+      idioma: 'Language', es: 'Spanish', en: 'English', otro: 'Other', otroHint: 'Which one?',
+      s3: '3. Emergency contact (someone not on the trip)', cN: 'Name', cP: 'Relationship', cT: 'Phone',
+      s4: '4. Health and experience statement', saludNota: 'Answer Yes or No for each item. Your guide reads this before you board.', si: 'Yes', no: 'No', esp: 'Details', espOpc: 'Details (optional)',
+      salud: { nada: 'Can you swim?', experiencia: 'Rafting experience', seguro: 'Do you have insurance?', alergias: 'Allergies', medicamentos: 'Medication',
+        cronica: 'Chronic condition (heart, asthma, epilepsy, diabetes)', lesion: 'Recent injury or surgery', embarazada: 'Pregnant', dieta: 'Special diet', otros: 'Other' },
+      s5: '5. Risk acknowledgement and acceptance',
+      yo: 'I,', rutPas: 'ID/passport No.', enRep: 'on behalf of the minor', blancoN: '(your name)', blancoR: '(your ID or passport)',
+      decl: 'declare that I know and understand the risks involved in taking part in this activity (including falling into the water, raft flips, hypothermia, impacts against rocks and injuries), which cannot be fully eliminated even when the provider complies with accredited safety standards, whose purpose is to reduce them. I take part freely and voluntarily, I declare that the health information I have given is true, and I agree to wear my helmet and life jacket at all times and to follow the instructions of the company and the lead guide. The provider must inform participants of the conditions and requirements of the activity, and participants must inform themselves adequately about them.',
+      imagen: 'Use of images', imgSi: 'I authorise', imgNo: 'I do not authorise', imagenNota: 'the use of my image on the company’s website and social media.',
+      datosT: 'Personal data:', datos: 'I consent to the use of my data, including health data, only for this activity and to respond to emergencies.',
+      consentCheck: 'I have read the statement and accept the risks of the activity.',
+      guardian: 'Participants under 18: to be completed and signed by the accompanying parent or guardian', apoNom: 'Guardian’s name', apoRut: 'ID', apoPar: 'Relationship', apoParHint: 'Mother, father…',
+      apoNote: 'The guardian signs below with their own name, on behalf of the minor.',
+      firmaP: 'Participant signature', firmaT: 'Parent or guardian signature',
+      sign: 'Type your full name as your electronic signature', signT: 'Guardian’s full name as electronic signature', signHint: 'Full legal name',
       dibujo: 'Sign here with your finger, stylus or mouse', padVacio: 'Draw your signature in the box.', padOk: 'Signature drawn ✓', borrar: 'Clear',
-      submit: 'Submit form', sending: 'Sending…',
+      submit: 'Submit form', sending: 'Sending…', pdfNota: 'When you submit, your signed form is saved as a PDF and a copy is emailed to you.',
       sentTitle: 'All set — see you on the river!', next: 'What happens now', another: 'Register another person',
-      ageNone: 'Used for vest sizing and the safety briefing',
-      years: function (n) { return n + ' years old'; }, yearsMinor: function (n) { return n + ' years old · we need your guardian’s details'; },
-      signOk: 'Valid signature · recorded with date, time and IP', signBad: 'Type your first and last name, as on your ID',
-      sentBody: function (n) { return (n || 'Your form') + ', your registration is saved and your guide can already see your details. We emailed you a copy of the consent.'; },
-      steps: ['Arrive 20 minutes early at our base in San Alfonso.', 'Bring swimwear, a towel and dry clothes. Helmet, vest and wetsuit are on us.', 'Your guide gives the safety briefing before you board.'],
+      ageNone: 'Used for life jacket sizing and the safety briefing',
+      years: function (n) { return n + ' years old'; }, yearsMinor: function (n) { return n + ' years old · complete the guardian details in section 5'; },
+      signOk: 'Valid signature · recorded with date, time and IP', signBad: 'Type first and last name, as on the ID',
+      sentBody: function (n) { return (n || 'Your form') + ', your form is saved and your guide can already see your details. We emailed you the signed form as a PDF.'; },
+      steps: ['Arrive 20 minutes early at our base.', 'Bring swimwear, a towel and dry clothes. Helmet, life jacket and wetsuit are on us.', 'Your guide gives the safety briefing before you board.'],
       foot: 'After the descent we email you the day’s photos as a gift. If you want the descent video, your guide will send you the link.',
+      anotherG: function (g) { return 'Register another person from ' + g; }, share: 'Copy the link for your group', shared: 'Link copied: share it with your group. It already includes the group name.',
       lineDefault: 'Maipo river rafting',
-      e: { name: 'Enter your first and last name.', rut: 'Your ID or passport is missing.', birth: 'Check your date of birth.', tel: 'Your phone is missing.', mail: 'Check your email: that is where photos are sent.', emg: 'Emergency contact is missing.', apo: 'Under 18: complete the guardian details.', consent: 'You must accept the safety consent.', dibujo: 'Please draw your signature in the box.', sign: 'Type your full name as signature.', net: 'We could not submit the form. Check your connection and try again.', rate: 'Too many submissions in a row. Wait a few minutes and try again.' },
-      consentText: 'I acknowledge that descending the Maipo river is a risk activity carried out in a changing natural environment, and that I take part freely and voluntarily. I have truthfully reported my health condition, any medical conditions, and whether I can swim. I undertake to wear the helmet, buoyancy vest and wetsuit provided by the company at all times, and to follow the instructions of the guide in charge of my raft and of the safety kayaker, both in the pre-trip briefing and during the descent. I authorise Maipo River Adventure to suspend, shorten or modify the descent due to water level, weather or safety conditions, with no refund once the activity has begun. I release the company and its staff from liability for harm arising from failure to follow these instructions or from withholding information about my health. By typing my full name and checking the box I sign this document electronically, with the same validity as a handwritten signature; the date, time and IP address of submission are recorded.'
+      e: { name: 'Enter your first and last name.', rut: 'Your ID or passport is missing.', nat: 'Your nationality is missing.', birth: 'Check your date of birth.', tel: 'Your phone is missing.', peso: 'Enter your weight in kilos.', mail: 'Check your email: that is where your form is sent.', idioma: 'Select your language.',
+        contacto: 'Emergency contact missing: name and phone of someone not on the trip.', salud: 'Answer Yes or No on every health item and give details for those marked Yes.', apo: 'Under 18: complete the guardian’s name, ID and relationship.',
+        imagen: 'Choose whether you authorise the use of your image.', datos: 'You must consent to the use of your data for this activity.', consent: 'You must accept the risk statement.', dibujo: 'Please draw your signature in the box.', sign: 'Type the full name as signature.',
+        net: 'We could not submit the form. Check your connection and try again.', rate: 'Too many submissions in a row. Wait a few minutes and try again.' }
     }
   };
 
@@ -262,7 +344,10 @@
     return a >= 0 && a < 120 ? a : null;
   }
   function words(t) { return t.trim().split(/\s+/).filter(Boolean).length; }
+  function digitos(t) { return String(t || '').replace(/\D/g, '').length; }
   function setChk(id, on) { var b = $(id); b.setAttribute('aria-checked', on ? 'true' : 'false'); b.querySelector('.box').textContent = on ? '✓' : ''; }
+  function marcar(grupo, v) { grupo.querySelectorAll('.op').forEach(function (b) { b.setAttribute('aria-checked', b.dataset.v === v ? 'true' : 'false'); }); }
+  function embarqueDe(t) { t = String(t || '').toLowerCase(); if (!t) return null; if (t.indexOf('mel') === 0) return 'melocoton'; if (t.indexOf('alfonso') >= 0 || t.indexOf('completa') >= 0) return 'san_alfonso'; return null; }
 
   // ---- Firma dibujada: lápiz azul, con dedo, lápiz táctil o mouse (Pointer Events). Se envía como PNG.
   var pad = (function () {
@@ -287,36 +372,102 @@
     // PNG reducido (máx. 600 px de ancho) para que la ficha no pese de más.
     o.imagen = function () {
       if (o.vacio) return undefined;
-      var k = Math.min(1, 600 / c.width), t = document.createElement('canvas'); t.width = Math.round(c.width * k); t.height = Math.round(c.height * k);
-      t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); return t.toDataURL('image/png');
+      // Recorta al trazo (con margen) para que la firma se vea grande en el PDF.
+      var px = window.devicePixelRatio || 1, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      trazos.forEach(function (t) { t.forEach(function (p) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }); });
+      x0 = Math.max(0, (x0 - 12) * px); y0 = Math.max(0, (y0 - 12) * px); x1 = Math.min(c.width, (x1 + 12) * px); y1 = Math.min(c.height, (y1 + 12) * px);
+      var sw = Math.max(1, x1 - x0), sh = Math.max(1, y1 - y0);
+      var k = Math.min(1, 600 / sw), t = document.createElement('canvas'); t.width = Math.round(sw * k); t.height = Math.round(sh * k);
+      t.getContext('2d').drawImage(c, x0, y0, sw, sh, 0, 0, t.width, t.height); return t.toDataURL('image/png');
     };
     window.addEventListener('resize', tam); setTimeout(tam, 0);
     return o;
   })();
   document.getElementById('padBorrar').onclick = function () { pad.borrar(); };
 
+  // Filas de salud: pregunta + Sí/No + detalle (aparece al marcar Sí).
+  SALUD.forEach(function (x) {
+    var k = x[0], d = document.createElement('div'); d.className = 'srow'; d.dataset.k = k;
+    d.innerHTML = '<div class="q"></div><div class="sn" role="radiogroup"><button type="button" class="op" data-v="si" role="radio"></button><button type="button" class="op" data-v="no" role="radio"></button></div>' +
+      (x[1] ? '<input type="text" maxlength="200" hidden>' : '');
+    d.querySelector('.sn').addEventListener('click', function (e) {
+      var b = e.target.closest('.op'); if (!b) return;
+      st.salud[k] = b.dataset.v === 'si'; d.querySelector('.sn').classList.remove('err'); render();
+      var inp = d.querySelector('input'); if (inp && st.salud[k] && x[1] === 2) inp.focus();
+    });
+    $('salud').appendChild(d);
+  });
+
+  function quien() {
+    var a = edad(), menor = a !== null && a < 18;
+    return menor ? { n: $('apoNom').value.trim(), r: $('apoRut').value.trim(), menor: true } : { n: $('name').value.trim(), r: $('rut').value.trim(), menor: false };
+  }
+  // Texto de la declaración tal como queda firmado (se guarda con la ficha).
+  function declaracion(T) {
+    var w = quien(), nom = $('name').value.trim();
+    return T.yo + ' ' + (w.n || T.blancoN) + ', ' + T.rutPas + ' ' + (w.r || T.blancoR) + ', ' + (w.menor ? T.enRep + ' ' + (nom || '…') + ', ' : '') + T.decl;
+  }
+
   function render() {
     var T = TX[st.lang], a = edad(), menor = a !== null && a < 18;
     document.documentElement.lang = st.lang.toLowerCase();
     document.querySelectorAll('.seg button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.lang === st.lang ? 'true' : 'false'); });
     $('tKicker').textContent = T.kicker; $('tTitle').textContent = T.title;
-    var linea = T.lineDefault;
-    if (st.info) linea = fdate(st.info.fecha, st.lang) + ' · ' + st.info.horario + ' · ' + st.info.tramo;
-    else if (SALIDA) linea = SALIDA;
+    var linea = T.lineDefault, fechaTxt = '';
+    if (st.info) fechaTxt = linea = fdate(st.info.fecha, st.lang) + ' · ' + st.info.horario + (st.info.tramo ? ' · ' + st.info.tramo : '');
+    else if (SALIDA) fechaTxt = linea = SALIDA;
     $('salidaLinea').textContent = linea;
-    $('lName').textContent = T.name; $('lId').textContent = T.id; $('lBirth').textContent = T.birth; $('lPhone').textContent = T.phone;
-    $('lNat').textContent = T.nat; $('lLangPref').textContent = T.langPref; $('lEmg').textContent = T.emg; $('lMed').textContent = T.med;
-    $('name').placeholder = 'Camila Fuentes Rojas'; $('mail').placeholder = T.emailHint; $('idioma').placeholder = T.langHint;
-    $('emg').placeholder = T.emgHint; $('med').placeholder = T.medHint; $('apoRut').placeholder = T.apoRutHint; $('firma').placeholder = T.signHint;
-    $('lNada').textContent = T.nada; $('lFoto').textContent = T.foto;
-    $('tGuardian').textContent = T.guardian; $('lApoNom').textContent = T.apoNom; $('lApoRut').textContent = T.apoRut; $('tApoNote').textContent = T.apoNote;
-    $('guardian').classList.toggle('on', menor);
-    $('tConsentTitle').textContent = T.consentTitle; $('consentText').textContent = T.consentText; $('lConsent').textContent = T.consentCheck; $('lSign').textContent = T.sign;
+    // 1
+    $('s1').textContent = T.s1; $('lAct').textContent = T.act; $('vAct').textContent = T.actV;
+    $('roFecha').hidden = !fechaTxt; $('lFecha').textContent = T.fecha; $('vFecha').textContent = fechaTxt;
+    if (ELEGIR) { $('salidaBox').hidden = false; $('lSalida').textContent = T.salida; $('nSalida').textContent = T.salidaNota; opcionesSalida(); }
+    $('lEmb').textContent = T.emb; $('nEmb').textContent = T.embNota; marcar($('oEmb'), st.embarque);
+    $('lGrupo').textContent = T.grupo; $('grupo').placeholder = T.grupoHint; $('nGrupo').textContent = T.grupoNota;
+    $('lAcomp').textContent = T.acomp; $('acomp').placeholder = T.acompHint;
+    // 2
+    $('s2').textContent = T.s2; $('lName').textContent = T.name; $('lId').textContent = T.id; $('lNat').textContent = T.nat; $('lBirth').textContent = T.birth;
+    $('lPhone').textContent = T.phone; $('lPeso').textContent = T.peso; $('nPeso').textContent = T.pesoNota;
+    $('name').placeholder = 'Camila Fuentes Rojas'; $('mail').placeholder = T.emailHint;
+    $('lIdioma').textContent = T.idioma; $('opEs').textContent = T.es; $('opEn').textContent = T.en; $('opOtro').textContent = T.otro;
+    // En inglés la plantilla pone primero English.
+    if (st.lang === 'EN') $('oIdioma').insertBefore($('opEn'), $('opEs')); else $('oIdioma').insertBefore($('opEs'), $('opEn'));
+    marcar($('oIdioma'), st.idioma); $('idiomaOtro').hidden = st.idioma !== 'otro'; $('idiomaOtro').placeholder = T.otroHint;
     $('edadNota').textContent = a === null ? T.ageNone : (menor ? T.yearsMinor(a) : T.years(a));
+    // 3
+    $('s3').textContent = T.s3;
+    document.querySelectorAll('.lN').forEach(function (e) { e.textContent = T.cN; });
+    document.querySelectorAll('.lP').forEach(function (e) { e.textContent = T.cP; });
+    document.querySelectorAll('.lT').forEach(function (e) { e.textContent = T.cT; });
+    $('c1p').placeholder = $('c2p').placeholder = T.apoParHint;
+    // 4
+    $('s4').textContent = T.s4; $('nSalud').textContent = T.saludNota;
+    SALUD.forEach(function (x) {
+      var k = x[0], d = $('salud').querySelector('[data-k="' + k + '"]'), v = st.salud[k];
+      d.querySelector('.q').textContent = T.salud[k];
+      d.querySelector('[data-v=si]').textContent = T.si; d.querySelector('[data-v=no]').textContent = T.no;
+      marcar(d.querySelector('.sn'), v === true ? 'si' : v === false ? 'no' : null);
+      var inp = d.querySelector('input');
+      if (inp) { inp.hidden = v !== true; inp.placeholder = x[1] === 2 ? T.esp + ' *' : T.espOpc; }
+    });
+    // 5
+    $('s5').textContent = T.s5;
+    $('guardian').classList.toggle('on', menor);
+    $('tGuardian').textContent = T.guardian; $('lApoNom').textContent = T.apoNom; $('lApoRut').textContent = T.apoRut; $('lApoPar').textContent = T.apoPar; $('apoPar').placeholder = T.apoParHint; $('tApoNote').textContent = T.apoNote;
+    var w = quien(), ct = $('consentText'); ct.textContent = '';
+    ct.appendChild(document.createTextNode(T.yo + ' '));
+    var y1 = document.createElement('span'); y1.className = 'yo'; y1.textContent = w.n || T.blancoN; ct.appendChild(y1);
+    ct.appendChild(document.createTextNode(', ' + T.rutPas + ' '));
+    var y2 = document.createElement('span'); y2.className = 'yo'; y2.textContent = w.r || T.blancoR; ct.appendChild(y2);
+    ct.appendChild(document.createTextNode(', ' + (w.menor ? T.enRep + ' ' + ($('name').value.trim() || '…') + ', ' : '') + T.decl));
+    $('lImagen').textContent = T.imagen; $('opImgSi').textContent = T.imgSi; $('opImgNo').textContent = T.imgNo; $('nImagen').textContent = T.imagenNota;
+    marcar($('oImagen'), st.imagen === true ? 'si' : st.imagen === false ? 'no' : null);
+    $('lDatosT').textContent = T.datosT; $('lDatos').textContent = T.datos; $('lConsent').textContent = T.consentCheck;
+    $('tFirma').textContent = menor ? T.firmaT : T.firmaP; $('lSign').textContent = menor ? T.signT : T.sign; $('firma').placeholder = T.signHint;
     var ok = words($('firma').value) >= 2 && $('firma').value.trim().length > 5;
     $('firmaNota').textContent = ok ? T.signOk : T.signBad;
     $('lDibujo').textContent = T.dibujo + ' *'; $('padNota').textContent = pad.vacio ? T.padVacio : T.padOk; $('padBorrar').textContent = T.borrar;
-    $('submit').textContent = st.busy ? T.sending : T.submit; $('submit').disabled = st.busy;
+    $('submit').textContent = st.busy ? T.sending : T.submit; $('submit').disabled = st.busy; $('nPdf').textContent = T.pdfNota;
+    // Enviada
     $('tSentTitle').textContent = T.sentTitle; $('sentBody').textContent = T.sentBody(st.sentName); $('tNext').textContent = T.next;
     $('steps').innerHTML = ''; T.steps.forEach(function (t, i) {
       var d = document.createElement('div'); d.className = 'step';
@@ -327,18 +478,20 @@
     var g = $('grupo').value.trim();
     $('another').textContent = g ? T.anotherG(g) : T.another;
     $('compartir').style.display = g ? '' : 'none'; $('compartir').textContent = T.share;
-    if (ELEGIR) { $('salidaBox').hidden = false; $('lSalida').textContent = T.salida; $('nSalida').textContent = T.salidaNota; opcionesSalida(); }
-    $('lGrupo').textContent = T.grupo; $('grupo').placeholder = T.grupoHint; $('nGrupo').textContent = T.grupoNota;
-    $('lAcomp').textContent = T.acomp; $('acomp').placeholder = T.acompHint;
   }
 
-  function fail(k) { $('msg').textContent = TX[st.lang].e[k]; }
+  function fail(k, el) {
+    $('msg').textContent = TX[st.lang].e[k];
+    if (el) { if (el.focus) el.focus(); if (el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  }
 
   document.querySelector('.seg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { st.lang = b.dataset.lang; render(); } });
-  ['nac', 'firma'].forEach(function (id) { $(id).addEventListener('input', render); });
+  ['nac', 'firma', 'name', 'rut', 'apoNom', 'apoRut', 'grupo'].forEach(function (id) { $(id).addEventListener('input', render); });
   $('nac').addEventListener('change', render);
-  $('cNada').onclick = function () { st.nada = !st.nada; setChk('cNada', st.nada); };
-  $('cFoto').onclick = function () { st.foto = !st.foto; setChk('cFoto', st.foto); };
+  $('oEmb').addEventListener('click', function (e) { var b = e.target.closest('.op'); if (b) { st.embarque = st.embarque === b.dataset.v ? null : b.dataset.v; render(); } });
+  $('oIdioma').addEventListener('click', function (e) { var b = e.target.closest('.op'); if (b) { st.idioma = b.dataset.v; render(); if (st.idioma === 'otro') $('idiomaOtro').focus(); } });
+  $('oImagen').addEventListener('click', function (e) { var b = e.target.closest('.op'); if (b) { st.imagen = b.dataset.v === 'si'; render(); } });
+  $('cDatos').onclick = function () { st.datos = !st.datos; setChk('cDatos', st.datos); };
   $('cConsent').onclick = function () { st.consent = !st.consent; setChk('cConsent', st.consent); };
 
   $('form').addEventListener('submit', function (e) {
@@ -346,27 +499,50 @@
     if (st.busy) return;
     var T = TX[st.lang], a = edad(), menor = a !== null && a < 18;
     var name = $('name').value.trim(), mail = $('mail').value.trim(), firma = $('firma').value.trim();
-    if (words(name) < 2) return fail('name');
-    if (!$('rut').value.trim()) return fail('rut');
-    if (a === null) return fail('birth');
-    if (!$('tel').value.trim()) return fail('tel');
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return fail('mail');
-    if (!$('emg').value.trim()) return fail('emg');
-    if (menor && (!$('apoNom').value.trim() || !$('apoRut').value.trim())) return fail('apo');
-    if (!st.consent) return fail('consent');
-    if (words(firma) < 2 || firma.length <= 5) return fail('sign');
-    if (pad.vacio || pad.trazo < 40) return fail('dibujo');
+    var peso = Number(String($('peso').value).replace(',', '.').trim());
+    if (words(name) < 2) return fail('name', $('name'));
+    if (!$('rut').value.trim()) return fail('rut', $('rut'));
+    if (!$('nat').value.trim()) return fail('nat', $('nat'));
+    if (a === null) return fail('birth', $('nac'));
+    if (digitos($('tel').value) < 6) return fail('tel', $('tel'));
+    if (!(peso >= 10 && peso <= 250)) return fail('peso', $('peso'));
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return fail('mail', $('mail'));
+    if (!st.idioma || (st.idioma === 'otro' && !$('idiomaOtro').value.trim())) return fail('idioma', st.idioma === 'otro' ? $('idiomaOtro') : $('oIdioma'));
+    if (!$('c1n').value.trim() || digitos($('c1t').value) < 6) return fail('contacto', !$('c1n').value.trim() ? $('c1n') : $('c1t'));
+    if ($('c2t').value.trim() && digitos($('c2t').value) < 6) return fail('contacto', $('c2t'));
+    var salud = {}, malo = null;
+    SALUD.forEach(function (x) {
+      var k = x[0], d = $('salud').querySelector('[data-k="' + k + '"]'), inp = d.querySelector('input'), v = st.salud[k], det = inp ? inp.value.trim() : '';
+      salud[k] = { v: v, d: v ? det : '' };
+      var falla = v === null || (v === true && x[1] === 2 && !det);
+      d.querySelector('.sn').classList.toggle('err', v === null);
+      if (falla && !malo) malo = v === null ? d : inp;
+    });
+    if (malo) return fail('salud', malo);
+    if (menor && (!$('apoNom').value.trim() || !$('apoRut').value.trim() || !$('apoPar').value.trim())) return fail('apo', $('apoNom'));
+    if (st.imagen === null) return fail('imagen', $('oImagen'));
+    if (!st.datos) return fail('datos', $('cDatos'));
+    if (!st.consent) return fail('consent', $('cConsent'));
+    if (words(firma) < 2 || firma.length <= 5) return fail('sign', $('firma'));
+    if (pad.vacio || pad.trazo < 40) return fail('dibujo', $('pad'));
+
+    var c1 = $('c1n').value.trim(), c1p = $('c1p').value.trim(), c1t = $('c1t').value.trim();
+    var contactos = [{ nombre: c1, parentesco: c1p, telefono: c1t }];
+    if ($('c2n').value.trim() || $('c2t').value.trim()) contactos.push({ nombre: $('c2n').value.trim(), parentesco: $('c2p').value.trim(), telefono: $('c2t').value.trim() });
+    var idioma = st.idioma === 'es' ? 'Español' : st.idioma === 'en' ? 'Inglés' : $('idiomaOtro').value.trim();
+    var texto = declaracion(T) + '\n' + T.imagen + ': ' + (st.imagen ? T.imgSi : T.imgNo) + ' ' + T.imagenNota + '\n' + T.datosT + ' ' + T.datos;
 
     st.busy = true; $('msg').textContent = ''; render();
     var payload = {
       r: TOKEN || undefined, salida: SALIDA || (ELEGIR ? $('salidaSel').value : undefined) || undefined, tramo: st.info ? st.info.tramo : undefined,
       website: $('website').value,
       nombre: name, rut: $('rut').value.trim(), nacimiento: $('nac').value, telefono: $('tel').value.trim(), email: mail,
-      nacionalidad: $('nat').value.trim(), idioma: $('idioma').value.trim() || st.lang,
-      emergencia: $('emg').value.trim(), medico: $('med').value.trim() || (st.lang === 'ES' ? 'ninguna' : 'none'),
-      sabeNadar: st.nada, usoImagen: st.foto, grupo: $('grupo').value.trim() || undefined, acompanantes: $('acomp').value.trim() || undefined,
-      apoderado: menor ? $('apoNom').value.trim() : '', apoderadoRut: menor ? $('apoRut').value.trim() : '',
-      consentimiento: true, consentTexto: T.consentText, firma: firma, firmaImg: pad.imagen(), idiomaFicha: st.lang
+      nacionalidad: $('nat').value.trim(), idioma: idioma, peso: peso, embarque: st.embarque || undefined,
+      contactos: contactos, emergencia: [c1, c1p && '(' + c1p + ')', c1t].filter(Boolean).join(' '), salud: salud,
+      grupo: $('grupo').value.trim() || undefined, acompanantes: $('acomp').value.trim() || undefined,
+      apoderado: menor ? $('apoNom').value.trim() : '', apoderadoRut: menor ? $('apoRut').value.trim() : '', apoderadoParentesco: menor ? $('apoPar').value.trim() : '',
+      usoImagen: st.imagen, consentDatos: st.datos,
+      consentimiento: true, consentTexto: texto, firma: firma, firmaImg: pad.imagen(), idiomaFicha: st.lang
     };
     fetch('/api/ficha', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, ok: r.ok, j: j }; }); })
@@ -380,8 +556,10 @@
   });
 
   $('another').onclick = function () {
-    ['name', 'rut', 'nac', 'tel', 'mail', 'nat', 'idioma', 'emg', 'med', 'apoNom', 'apoRut', 'firma', 'acomp'].forEach(function (id) { $(id).value = ''; });
-    st.consent = false; setChk('cConsent', false); $('msg').textContent = ''; pad.borrar();
+    ['name', 'rut', 'nac', 'tel', 'mail', 'nat', 'peso', 'idiomaOtro', 'c1n', 'c1p', 'c1t', 'c2n', 'c2p', 'c2t', 'apoNom', 'apoRut', 'apoPar', 'firma', 'acomp'].forEach(function (id) { $(id).value = ''; });
+    $('salud').querySelectorAll('input').forEach(function (i) { i.value = ''; });
+    SALUD.forEach(function (x) { st.salud[x[0]] = null; });
+    st.consent = false; st.datos = false; st.imagen = null; st.idioma = null; setChk('cConsent', false); setChk('cDatos', false); $('msg').textContent = ''; pad.borrar();
     $('sent').style.display = 'none'; $('form').style.display = 'block'; render(); window.scrollTo(0, 0);
   };
 
@@ -396,7 +574,7 @@
 
   if (TOKEN) {
     fetch('/api/ficha?r=' + encodeURIComponent(TOKEN)).then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { if (j && j.fecha) { st.info = j; render(); } }).catch(function () {});
+      .then(function (j) { if (j && j.fecha) { st.info = j; if (!st.embarque) st.embarque = embarqueDe(j.tramo); render(); } }).catch(function () {});
   }
   render();
 })();

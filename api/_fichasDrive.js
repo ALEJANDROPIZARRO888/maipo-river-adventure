@@ -1,6 +1,7 @@
 import { db, esc } from './_lib.js';
 import { conf, enviarAlScript, celda } from './_respaldo.js';
-import { salidaDeTexto } from './_bajadas.js';
+import { salidaDeTexto, ensureBajadas } from './_bajadas.js';
+import { pdfFicha } from './_fichaPdf.js';
 import { lugarDelDia } from './_reservasDrive.js';
 
 // Copia de cada ficha en el Google Drive de la empresa, vía el mismo Apps Script de los respaldos:
@@ -130,6 +131,29 @@ export function htmlFicha(f) {
     <p class="pie">Documento generado automáticamente por la app de Maipo River Adventure a partir de la ficha web completada por el pasajero.</p></div></body></html>`;
 }
 
+// Guía de la balsa del pasajero (si ya está armada la salida).
+async function guiaDe(q, f) {
+  if (!f.bote_id) return '';
+  try {
+    const [g] = await q`select c.nombre from turnos t join cuentas c on c.id = t.trabajador_id where t.bote_id = ${f.bote_id} and t.funcion = 'guia' order by t.id limit 1`;
+    return g ? g.nombre : '';
+  } catch { return ''; }
+}
+
+// PDF de la ficha (mismo diseño que las plantillas Word ES/EN). Lo usan el Drive y el correo.
+export async function pdfDeFicha(q, f) {
+  const s = datosSalida(f);
+  return pdfFicha(f, { fecha: s.conocida ? s.fecha : '', horario: s.horario, tramo: f.b_tramo || f.tramo, guia: await guiaDe(q, f), balsa: f.bote || '',
+    cuando: `${hoyCL(f.creada).split('-').reverse().join('-')} ${horaCL(f.creada)}` });
+}
+
+// Una ficha lista para el PDF (con salida, reserva y balsa).
+export async function fichaCompletaPdf(q, id) {
+  await Promise.all([ensureFichasDrive(), ensureBajadas()]);
+  const [f] = await leerFichas(q, { ids: [id], limite: 1 });
+  return f || null;
+}
+
 const nombreArchivo = f => `F${f.id} - ${String(f.nombre).replace(/[\\/:*?"<>|#%]+/g, ' ').replace(/\s+/g, ' ').trim()}`;
 
 // Envía al Drive las fichas pendientes (o las indicadas). Devuelve cuántas se enviaron y si quedan.
@@ -143,8 +167,10 @@ export async function enviarFichasDrive(q, { ids = null, limite = 25, fetchFn = 
     if (ids && f.drive_en) continue;
     const s = datosSalida(f);
     try {
+      // PDF con el diseño de la plantilla oficial; el HTML va de respaldo para un script antiguo que no lo conozca.
+      const pdf = (await pdfDeFicha(q, f)).toString('base64');
       const j = await enviarAlScript(d.url, { clave: d.clave, accion: 'ficha', id: f.id, ...lugarDelDia(s.fecha), carpeta: s.fecha,
-        archivo: nombreArchivo(f), html: htmlFicha(f), columnas: COLUMNAS, fila: filaDeFicha(f), columnasDia: COLUMNAS_DIA, filaDia: filaDiaDeFicha(f) }, fetchFn);
+        archivo: nombreArchivo(f), pdf, html: htmlFicha(f), columnas: COLUMNAS, fila: filaDeFicha(f), columnasDia: COLUMNAS_DIA, filaDia: filaDiaDeFicha(f) }, fetchFn);
       await q`update fichas set drive_en = now(), drive_url = ${j.url || null}, drive_error = null where id = ${f.id}`;
       enviadas++;
     } catch (e) {

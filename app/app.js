@@ -440,7 +440,9 @@ function guardarFicha(d) {
   const nombre = d.archivo + '.pdf';
   const viejos = carpeta.getFilesByName(nombre);
   while (viejos.hasNext()) viejos.next().setTrashed(true);
-  const pdf = Utilities.newBlob(d.html, 'text/html', d.archivo + '.html').getAs('application/pdf').setName(nombre);
+  // La app manda el PDF ya armado con el diseño de la ficha oficial; si no viene, se convierte el HTML como antes.
+  const pdf = d.pdf ? Utilities.newBlob(Utilities.base64Decode(d.pdf), 'application/pdf', nombre)
+    : Utilities.newBlob(d.html, 'text/html', d.archivo + '.html').getAs('application/pdf').setName(nombre);
   const url = carpeta.createFile(pdf).getUrl();
   const ss = analisis(e.raiz);
   const h = hojaCon(ss, 'Pasajeros', d.columnas);
@@ -1141,10 +1143,14 @@ function fichaCompleta(f) {
       ${dato('RUT o pasaporte', esc(f.documento || ''))}${dato('Nacimiento', f.nacimiento ? `${esc(fdate(f.nacimiento))} · ${f.edad ?? '?'} años` : '')}
       ${dato('Teléfono', f.telefono ? `<a href="tel:${esc(f.telefono)}">${esc(f.telefono)}</a>` : '')}${dato('Correo', esc(f.correo || ''))}
       ${dato('Nacionalidad', esc(f.nacionalidad || ''))}${dato('Idioma en el río', esc(f.idioma || ''))}
-      ${dato('Contacto de emergencia', esc(f.emergencia_nombre || ''))}${dato('Condiciones médicas', esc(f.medico || 'ninguna'))}
+      ${dato('Peso', f.peso ? esc(String(+f.peso)) + ' kg' : '')}${dato('Embarque', f.embarque === 'melocoton' ? 'El Melocotón' : f.embarque === 'san_alfonso' ? 'San Alfonso' : '')}
+      ${Array.isArray(f.contactos) && f.contactos.length ? f.contactos.map((c, i) => dato('Urgencia ' + (i + 1), `${esc(c.nombre || '')}${c.parentesco ? ' (' + esc(c.parentesco) + ')' : ''}${c.telefono ? ` · <a href="tel:${esc(c.telefono)}">${esc(c.telefono)}</a>` : ''}`)).join('') : dato('Contacto de emergencia', esc(f.emergencia_nombre || ''))}
+      ${f.salud ? dato('Salud', esc(f.medico || 'ninguna')) + dato('Experiencia en rafting', siNo(f.salud.experiencia && f.salud.experiencia.v) + (f.salud.experiencia && f.salud.experiencia.d ? ' · ' + esc(f.salud.experiencia.d) : ''))
+        + dato('Seguro', siNo(f.salud.seguro && f.salud.seguro.v) + (f.salud.seguro && f.salud.seguro.d ? ' · ' + esc(f.salud.seguro.d) : '')) : dato('Condiciones médicas', esc(f.medico || 'ninguna'))}
       ${dato('Apoderado', ap)}${dato('Sabe nadar', siNo(f.sabe_nadar))}${dato('Uso de imagen', siNo(f.uso_imagen))}
       ${dato('Acompañantes', esc(f.acompanantes || ''))}${dato('Firma', esc(f.firma || ''))}
-      ${dato('Registrada', esc(fechaHoraCorta(f.creada)))}</details></div>`;
+      ${dato('Registrada', esc(fechaHoraCorta(f.creada)))}
+      <div class="row"><button class="ghost" data-a="fichaPdf" data-id="${f.id}">Ver ficha firmada (PDF)</button></div></details></div>`;
 }
 function vFichas() {
   const l = S.d.fichas; if (!l) return cargandoTxt;
@@ -1330,6 +1336,18 @@ const A = {
   ir: el => ir(el.dataset.v),
   armarDia: el => { S.fecha = el.dataset.f; ir('armar'); },
   fichasFiltro: el => { S.fichasFiltro = el.dataset.k; render(); },
+  // La ficha firmada en PDF (la misma del Drive). Se pide con la sesión y se abre como archivo.
+  fichaPdf: async el => {
+    el.disabled = true; const txt = el.textContent; el.textContent = 'Preparando PDF…';
+    try {
+      const r = await fetch('/api/ficha?pdf=' + encodeURIComponent(el.dataset.id), { headers: { Authorization: 'Bearer ' + S.token } });
+      if (!r.ok) throw new Error(r.status === 401 ? 'No tienes permiso para ver fichas.' : 'No se pudo generar el PDF.');
+      const u = URL.createObjectURL(await r.blob()), a = document.createElement('a');
+      a.href = u; a.download = `Ficha ${el.dataset.id}.pdf`; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 60000);
+    } catch (e) { aviso(e.message); }
+    finally { el.disabled = false; el.textContent = txt; }
+  },
   dia: el => { const n = +el.dataset.n; S.fecha = n === 0 ? S.hoy : sumaDias(S.fecha, n); S.d.dia = null; S.d.fotos = null; render(); refrescar(true); },
   periodo: el => { S.periodo = el.dataset.p; refrescar(true); },
   salir: async () => { await desvincularPush(); cerrarSesion(); },

@@ -69,6 +69,12 @@ export function ensureSchema() {
     await q`alter table fichas add column if not exists firma_img text`; // firma dibujada (PNG en data URL)
     await q`alter table reservas add column if not exists qr_enviado_en timestamptz`;
     await q`alter table fichas add column if not exists acompanantes text`;
+    // Ficha según la plantilla oficial (ES/EN): peso, 2 contactos de urgencia, declaración de salud Sí/No, embarque y consentimiento de datos.
+    await q`alter table fichas add column if not exists peso numeric`;
+    await q`alter table fichas add column if not exists contactos jsonb`;
+    await q`alter table fichas add column if not exists salud jsonb`;
+    await q`alter table fichas add column if not exists embarque text`;
+    await q`alter table fichas add column if not exists consent_datos boolean`;
   })());
 }
 
@@ -141,7 +147,8 @@ export async function sendMail({ to, subject, html, replyTo, attachments }) {
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         from: process.env.MAIL_FROM || 'Maipo River Adventure <onboarding@resend.dev>',
-        to: Array.isArray(to) ? to : [to], subject, html, reply_to: replyTo
+        to: Array.isArray(to) ? to : [to], subject, html, reply_to: replyTo,
+        ...(attachments && attachments.length ? { attachments: attachments.map(a => ({ filename: a.filename, content: Buffer.from(a.content).toString('base64') })) } : {})
       })
     });
     return r.ok;

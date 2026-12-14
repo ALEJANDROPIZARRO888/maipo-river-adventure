@@ -1,5 +1,6 @@
 import { waitUntil } from '@vercel/functions';
-import { enviarFichasDrive } from './_fichasDrive.js';
+import { enviarFichasDrive, fichaCompletaPdf, pdfDeFicha } from './_fichasDrive.js';
+import { SALUD } from './_fichaPdf.js';
 import { reservaCambio } from './_reservasDrive.js';
 import { db, ensureSchema, cors, body, clientIp, sendMail, esc, fmtFecha, emailShell } from './_lib.js';
 import { ensureBajadas } from './_bajadas.js';
@@ -8,6 +9,8 @@ import { puede } from './_auth.js';
 const MAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const clip = (v, n) => String(v ?? '').trim().slice(0, n);
 const palabras = t => t.trim().split(/\s+/).filter(Boolean).length;
+const SALUD_DET = ['alergias', 'medicamentos', 'cronica', 'lesion', 'dieta', 'otros']; // con "Sí" hay que especificar
+const SALUD_ES = { alergias: 'Alergias', medicamentos: 'Medicamentos', cronica: 'Enfermedad crónica', lesion: 'Lesión u operación reciente', embarazada: 'Embarazada', dieta: 'Régimen alimenticio especial', otros: 'Otros' };
 const ahora = () => new Date().toLocaleString('es-CL', { timeZone: 'America/Santiago', dateStyle: 'long', timeStyle: 'short' });
 
 function edadDe(nac) {
@@ -27,6 +30,18 @@ export default async function handler(req, res) {
     const q = db();
 
     if (req.method === 'GET') {
+      // La ficha en PDF (mismo documento que queda en el Drive), para la app del equipo.
+      if (req.query.pdf) {
+        if (!(await puede(req, 'reservas'))) return res.status(401).json({ error: 'no autorizado' });
+        const f = await fichaCompletaPdf(q, parseInt(req.query.pdf, 10) || 0);
+        if (!f) return res.status(404).json({ error: 'ficha no encontrada' });
+        const buf = await pdfDeFicha(q, f);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `inline; filename="Ficha ${f.id}.pdf"`);
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.statusCode = 200;
+        return res.end(buf);
+      }
       // Admin: todas las fichas (las más nuevas primero)
       if (req.query.lista) {
         if (!(await puede(req, 'reservas'))) return res.status(401).json({ error: 'no autorizado' });
@@ -35,6 +50,7 @@ export default async function handler(req, res) {
         const fichas = await q`
           select f.id, f.creada, f.nombre, f.documento, f.nacimiento::text as nacimiento, f.edad, f.telefono, f.correo,
                  f.nacionalidad, f.idioma, f.emergencia_nombre, f.medico, f.menor, f.apoderado, f.sabe_nadar, f.uso_imagen, f.grupo, f.acompanantes,
+                 f.peso, f.contactos, f.salud, f.embarque, f.consent_datos, f.idioma_ficha,
                  f.salida, f.tramo, f.firma, f.ip, f.reserva_id, r.nombre as titular,
                  coalesce(r.fecha, bj.fecha)::text as fecha, coalesce(r.horario, bj.horario) as horario, bo.nombre as balsa
           from fichas f left join reservas r on r.id = f.reserva_id
@@ -105,9 +121,28 @@ export default async function handler(req, res) {
     const correo = clip(b.email ?? b.correo, 160);
     const nacionalidad = clip(b.nacionalidad, 60);
     const idioma = clip(b.idioma, 40) || lang;
-    const emergencia = clip(b.emergencia, 200);
+    // Ficha de la plantilla oficial: contactos de urgencia (hasta 2), declaración de salud Sí/No, peso y embarque.
+    const plantilla = b.salud && typeof b.salud === 'object';
+    const contactos = (Array.isArray(b.contactos) ? b.contactos : []).slice(0, 2)
+      .map(c => ({ nombre: clip(c && c.nombre, 120), parentesco: clip(c && c.parentesco, 60), telefono: clip(c && c.telefono, 40) }))
+      .filter(c => c.nombre || c.telefono);
+    let salud = null;
+    if (plantilla) {
+      salud = {};
+      for (const k of SALUD) {
+        const x = b.salud[k] || {};
+        salud[k] = { v: x.v === true ? true : x.v === false ? false : null, d: clip(x.d, 200) };
+      }
+    }
+    const pesoN = b.peso === '' || b.peso == null ? null : Number(String(b.peso).replace(',', '.'));
+    const peso = pesoN !== null && isFinite(pesoN) ? Math.round(pesoN * 10) / 10 : null;
+    const embarque = ['san_alfonso', 'melocoton'].includes(b.embarque) ? b.embarque : null;
+    const c1 = contactos[0];
+    const emergencia = plantilla ? (c1 ? [c1.nombre, c1.parentesco && `(${c1.parentesco})`, c1.telefono].filter(Boolean).join(' ') : '') : clip(b.emergencia, 200);
     const grupo = clip(b.grupo, 80).replace(/\s+/g, ' ') || (r && r.grupo) || null, acompanantes = clip(b.acompanantes, 300) || null;
-    const medico = clip(b.medico, 1000) || (es ? 'ninguna' : 'none');
+    const medico = plantilla
+      ? (Object.keys(SALUD_ES).filter(k => salud[k].v === true).map(k => SALUD_ES[k] + (salud[k].d ? ': ' + salud[k].d : '')).join('; ') || 'ninguna')
+      : (clip(b.medico, 1000) || (es ? 'ninguna' : 'none'));
     const firma = clip(b.firma, 120);
     const salida = clip(b.salida, 80);
     const tramo = clip(b.tramo, 80) || (r ? r.tramo : '');
@@ -117,8 +152,10 @@ export default async function handler(req, res) {
     const menor = edad !== null && edad < 18;
     const apoNombre = clip(b.apoderado, 120);
     const apoRut = clip(b.apoderadoRut, 60);
-    const sabeNadar = b.sabeNadar === true;
+    const apoPar = clip(b.apoderadoParentesco, 60);
+    const sabeNadar = plantilla ? salud.nada.v === true : b.sabeNadar === true;
     const usoImagen = b.usoImagen === true;
+    const consentDatos = plantilla ? b.consentDatos === true : null;
     // Firma dibujada: solo PNG en data URL y de tamaño razonable (la app la reduce a 600 px).
     const firmaImg = typeof b.firmaImg === 'string' && b.firmaImg.length < 250000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(b.firmaImg) ? b.firmaImg : null;
 
@@ -129,6 +166,17 @@ export default async function handler(req, res) {
     if (telefono.replace(/\D/g, '').length < 6) errores.push('telefono');
     if (!MAIL_RE.test(correo)) errores.push('email');
     if (!emergencia) errores.push('emergencia');
+    if (plantilla) {
+      if (!c1 || palabras(c1.nombre) < 1 || c1.telefono.replace(/\D/g, '').length < 6) errores.push('contacto');
+      if (contactos[1] && contactos[1].telefono && contactos[1].telefono.replace(/\D/g, '').length < 6) errores.push('contacto2');
+      if (!(peso >= 10 && peso <= 250)) errores.push('peso');
+      for (const k of SALUD) {
+        if (salud[k].v === null) errores.push('salud_' + k);
+        else if (salud[k].v === true && SALUD_DET.includes(k) && !salud[k].d) errores.push('salud_' + k);
+      }
+      if (typeof b.usoImagen !== 'boolean') errores.push('imagen');
+      if (!consentDatos) errores.push('datos');
+    }
     if (menor && (!apoNombre || !apoRut)) errores.push('apoderado');
     if (b.consentimiento !== true) errores.push('consentimiento');
     if (palabras(firma) < 2 || firma.length <= 5) errores.push('firma');
@@ -146,16 +194,24 @@ export default async function handler(req, res) {
       total = c.n + 1;
     }
 
-    const apo = menor ? JSON.stringify({ nombre: apoNombre, rut: apoRut }) : null;
+    const apo = menor ? JSON.stringify(apoPar ? { nombre: apoNombre, rut: apoRut, parentesco: apoPar } : { nombre: apoNombre, rut: apoRut }) : null;
     const [nueva] = await q`insert into fichas
       (reserva_id, nombre, documento, nacimiento, telefono, correo, nacionalidad, idioma, emergencia_nombre, medico,
-       menor, apoderado, consentimiento, firma, ip, salida, tramo, edad, sabe_nadar, uso_imagen, consent_texto, idioma_ficha, grupo, acompanantes, firma_img)
+       menor, apoderado, consentimiento, firma, ip, salida, tramo, edad, sabe_nadar, uso_imagen, consent_texto, idioma_ficha, grupo, acompanantes, firma_img,
+       peso, contactos, salud, embarque, consent_datos)
       values (${r ? r.id : null}, ${nombre}, ${documento}, ${nacimiento}, ${telefono}, ${correo}, ${nacionalidad || null}, ${idioma},
               ${emergencia}, ${medico}, ${menor}, ${apo}::jsonb, true, ${firma}, ${ip}, ${salida || null}, ${tramo || null},
-              ${edad}, ${sabeNadar}, ${usoImagen}, ${consentTexto || null}, ${lang}, ${grupo}, ${acompanantes}, ${firmaImg}) returning id`;
+              ${edad}, ${sabeNadar}, ${usoImagen}, ${consentTexto || null}, ${lang}, ${grupo}, ${acompanantes}, ${firmaImg},
+              ${peso}, ${plantilla ? JSON.stringify(contactos) : null}::jsonb, ${salud ? JSON.stringify(salud) : null}::jsonb, ${embarque}, ${consentDatos}) returning id`;
     // Copia en el Drive de la empresa (PDF + fila en la planilla). Corre después de responder; si falla, el cron la reintenta.
     try { waitUntil(enviarFichasDrive(q, { ids: [nueva.id] }).catch(e => console.error('ficha a drive', e && e.message))); } catch {}
     if (r) await reservaCambio(q, r.id); // la planilla del día muestra cuántas fichas lleva cada reserva
+    // La ficha en PDF (mismo documento que queda en el Drive) va adjunta a los correos.
+    let adjuntos;
+    try {
+      const ff = await fichaCompletaPdf(q, nueva.id);
+      if (ff) adjuntos = [{ filename: `${es ? 'Ficha' : 'Form'} ${nueva.id} - ${nombre.replace(/[\\/:*?"<>|#%]+/g, ' ')}.pdf`, content: await pdfDeFicha(q, ff), contentType: 'application/pdf' }];
+    } catch (e) { console.error('pdf ficha', e && e.message); }
 
     // ---- Correos automáticos (no bloquean la respuesta si fallan)
     const base = process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`;
@@ -176,7 +232,7 @@ export default async function handler(req, res) {
          <hr style="border:0;border-top:1px solid #c9ccd0;margin:18px 0">
          <p style="margin:0 0 6px"><b>Consentimiento de seguridad</b>: aceptado y firmado electrónicamente por <b>${esc(firma)}</b> el ${esc(ahora())}.</p>
          ${consentTexto ? `<div style="font-size:12px;line-height:1.5;color:#5b6167;border:1px solid #c9ccd0;padding:10px">${esc(consentTexto)}</div>` : ''}
-         <p style="font-size:13px;color:#5b6167">Guardamos una copia. Si necesitas cambiar algo, escríbenos por WhatsApp: <a href="https://wa.me/56976437931">+56 9 7643 7931</a></p>`
+         <p style="font-size:13px;color:#5b6167">Adjuntamos tu ficha firmada en PDF y guardamos una copia. Si necesitas cambiar algo, escríbenos por WhatsApp: <a href="https://wa.me/56976437931">+56 9 7643 7931</a></p>`
       : `<h2 style="margin:8px 0">Hi ${primer}, your form is ready</h2>
          <p>Your registration is saved for: <b>${cuando}</b>${tramoH}.</p>
          <p style="margin:12px 0 0"><b>What to remember</b></p>
@@ -185,7 +241,7 @@ export default async function handler(req, res) {
          <hr style="border:0;border-top:1px solid #c9ccd0;margin:18px 0">
          <p style="margin:0 0 6px"><b>Safety consent</b>: accepted and signed electronically by <b>${esc(firma)}</b> on ${esc(ahora())} (Chile time).</p>
          ${consentTexto ? `<div style="font-size:12px;line-height:1.5;color:#5b6167;border:1px solid #c9ccd0;padding:10px">${esc(consentTexto)}</div>` : ''}
-         <p style="font-size:13px;color:#5b6167">We keep a copy. If you need to change anything, message us on WhatsApp: <a href="https://wa.me/56976437931">+56 9 7643 7931</a></p>`;
+         <p style="font-size:13px;color:#5b6167">Your signed form is attached as a PDF and we keep a copy. If you need to change anything, message us on WhatsApp: <a href="https://wa.me/56976437931">+56 9 7643 7931</a></p>`;
 
     const fila = (k, val) => `<tr><td style="padding:3px 12px 3px 0;color:#5b6167;vertical-align:top">${k}</td><td style="padding:3px 0"><b>${val || '-'}</b></td></tr>`;
     const paraAdmin = `<h2 style="margin:8px 0">Nueva ficha de pasajero${menor ? ' — MENOR DE EDAD' : ''}</h2>
@@ -193,7 +249,8 @@ export default async function handler(req, res) {
       <table style="font-size:14px;border-collapse:collapse">
         ${fila('Nombre', esc(nombre))}${fila('Documento', esc(documento))}${fila('Edad', edad + ' años')}
         ${fila('Teléfono', esc(telefono))}${fila('Correo', esc(correo))}${fila('Nacionalidad', esc(nacionalidad))}${fila('Idioma', esc(idioma))}
-        ${fila('Emergencia', esc(emergencia))}${fila('Condiciones médicas', esc(medico))}
+        ${fila('Peso', peso ? peso + ' kg' : '')}${fila('Emergencia', esc(emergencia))}${contactos[1] ? fila('Contacto 2', esc([contactos[1].nombre, contactos[1].parentesco && `(${contactos[1].parentesco})`, contactos[1].telefono].filter(Boolean).join(' '))) : ''}
+        ${fila('Salud', esc(medico))}
         ${fila('Sabe nadar', sabeNadar ? 'sí' : 'NO')}${fila('Uso de imagen', usoImagen ? 'sí' : 'no')}
         ${menor ? fila('Apoderado', esc(apoNombre) + ' — ' + esc(apoRut)) : ''}
         ${fila('Firma', esc(firma))}
@@ -207,13 +264,15 @@ export default async function handler(req, res) {
         to: correo,
         replyTo: admin,
         subject: es ? 'Tu ficha está lista — Maipo River Adventure' : 'Your registration is confirmed — Maipo River Adventure',
-        html: emailShell(paraPasajero)
+        html: emailShell(paraPasajero),
+        attachments: adjuntos
       }),
       sendMail({
         to: admin,
         replyTo: correo,
         subject: `Nueva ficha — ${nombre}${menor ? ' (MENOR)' : ''}${sabeNadar ? '' : ' · NO SABE NADAR'}`,
-        html: emailShell(paraAdmin)
+        html: emailShell(paraAdmin),
+        attachments: adjuntos
       })
     ]);
 

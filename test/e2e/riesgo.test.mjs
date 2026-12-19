@@ -120,13 +120,13 @@ const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago
 await q`update reservas set fecha = ${hoy} where id = ${rr.json.id}`;
 await q`update bajadas set fecha = ${hoy} where id = ${s.id}`;
 await avisarRiesgo(q, { fecha: hoy });
-assert.equal((await noNada(rc.json.id)).length, 0, 'sin umbrales de caudal configurados no hay nivel: no avisa');
+assert.equal((await noNada(rc.json.id)).length, 0, 'sin lectura de caudal no hay nivel: no avisa');
 const conf = async (k, v) => q`insert into config (k, v) values (${k}, ${JSON.stringify(v)}) on conflict (k) do update set v = excluded.v`;
-await conf('caudal_umbrales', { bajo: null, alto: 50, critico: 80, estacion: 'ingenio' });
+await conf('caudal_umbrales', { alto: 50, critico: 80, estacion: 'ingenio', tres: true });
 await conf('caudal_ajuste', { fecha: hoy, valor: 40 });
 await avisarRiesgo(q, { fecha: hoy });
-assert.equal((await noNada(rc.json.id)).length, 0, 'río normal: no avisa');
-ok('no saber nadar no avisa con la salida de otro día, sin umbrales, ni con el río normal');
+assert.equal((await noNada(rc.json.id)).length, 0, 'río bajo: no avisa');
+ok('no saber nadar no avisa con la salida de otro día, sin lectura, ni con el río bajo');
 
 // El admin corrige el caudal del día a 62 m³/s (nivel alto): la app relee el caudal y avisa en ese momento.
 const C = await post('caudal_config', M, { ajuste: { valor: 62 } });

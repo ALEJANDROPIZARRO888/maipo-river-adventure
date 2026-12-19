@@ -40,8 +40,12 @@ assert.equal(C.tendencia([[0, 100], [3 * 3600, 100]], 3 * 3600, 120), 'sube');
 assert.equal(C.tendencia([[0, 100]], 3 * 3600, 98), 'estable');
 assert.equal(C.tendencia([[0, 100]], 3 * 3600, 80), 'baja');
 assert.equal(C.nivel(200, null), null, 'sin umbrales no se inventa un nivel');
-const u = { bajo: 40, alto: 250, critico: 320 };
-assert.deepEqual([30, 100, 260, 400].map(v => C.nivel(v, u)), ['bajo', 'normal', 'alto', 'critico']);
+const u = { alto: 250, critico: 320 };
+assert.deepEqual([30, 249, 250, 320, 321].map(v => C.nivel(v, u)), ['bajo', 'bajo', 'alto', 'alto', 'critico'], 'tres niveles: bajo, alto, crítico');
+const base = C.umbralesDe(null);
+assert.deepEqual([base.alto, base.critico, base.estacion], [120, 250, 'ingenio'], 'sin umbrales guardados: alto desde 120, crítico sobre 250');
+assert.deepEqual([119, 120, 250, 251].map(v => C.nivel(v, base)), ['bajo', 'alto', 'alto', 'critico']);
+assert.equal(C.umbralesDe({ bajo: 40, alto: 300, critico: 400 }).alto, 120, 'los umbrales del esquema antiguo (4 niveles) se reemplazan');
 assert.throws(() => C.resumir({}), /sin estaciones/);
 ok('tendencia, nivel y validación de la respuesta');
 
@@ -60,7 +64,7 @@ assert.equal(f.estaciones.manzano.caudal, 315.6);
 assert.equal(f.estaciones.manzano.alertaDGA.azul, 422.3);
 assert.ok(f.estaciones.ingenio.serie.length >= 24 && f.estaciones.ingenio.serie.length <= 26, 'serie de ~24 h');
 assert.equal(f.clima.temp, 22.4); assert.equal(f.clima.texto, 'Mayormente despejado'); assert.equal(f.clima.max, 22.8);
-assert.equal(r1.json.nivel, null); assert.equal(r1.json.web, 'https://chilewaterlevels.com/maipo/');
+assert.equal(r1.json.nivel, 'alto', '210,7 m³/s con los umbrales de la empresa'); assert.equal(r1.json.web, 'https://chilewaterlevels.com/maipo/');
 ok('el trabajador lee el caudal de El Ingenio y El Manzano, la curva de 24 h y el clima de San Alfonso');
 
 const antes = llamadas;
@@ -81,12 +85,12 @@ assert.equal((await post('caudal_config', T, { umbrales: u })).status, 403);
 assert.equal((await post('jornada', T, { suspender: true })).status, 403);
 assert.equal((await post('caudal_config', M, { umbrales: { alto: 300, critico: 200 } })).status, 400);
 let r = await post('caudal_config', M, { umbrales: { ...u, estacion: 'ingenio' } });
-assert.equal(r.status, 200); assert.equal(r.json.nivel, 'normal'); assert.equal(r.json.umbrales.alto, 250);
+assert.equal(r.status, 200); assert.equal(r.json.nivel, 'bajo'); assert.equal(r.json.umbrales.alto, 250); assert.equal(r.json.umbrales.bajo, undefined);
 r = await post('caudal_config', M, { ajuste: { valor: '330', nota: 'regla San Alfonso' } });
 assert.equal(r.json.ajuste.valor, 330); assert.equal(r.json.nivel, 'critico');
 assert.equal((await get('caudal', T)).json.nivel, 'critico', 'el trabajador ve el mismo nivel');
 r = await post('caudal_config', M, { ajuste: null });
-assert.equal(r.json.ajuste, null); assert.equal(r.json.nivel, 'normal');
+assert.equal(r.json.ajuste, null); assert.equal(r.json.nivel, 'bajo');
 assert.equal((await post('caudal_config', M, { ajuste: { valor: 'abc' } })).status, 400);
 ok('solo el admin define umbrales y corrige el caudal; el nivel usa la corrección del día y vuelve al dato DGA al quitarla');
 
@@ -108,9 +112,9 @@ ok('suspender y reanudar la jornada avisa al equipo una sola vez y vale solo par
 // ---- Estado público para el sitio web (sin sesión)
 let w = await get('rio');
 assert.equal(w.status, 200, 'público: no pide sesión');
-assert.equal(w.json.nivel, 'normal'); assert.equal(w.json.estado, 'habilitado'); assert.equal(w.json.motivo, null);
+assert.equal(w.json.nivel, 'bajo'); assert.equal(w.json.estado, 'habilitado'); assert.equal(w.json.motivo, null);
 assert.equal(w.json.estaciones.ingenio.caudal, 230); assert.ok(w.json.estaciones.ingenio.serie.length > 20);
-assert.deepEqual(w.json.umbrales, { bajo: 40, alto: 250, critico: 320 });
+assert.deepEqual(w.json.umbrales, { alto: 250, critico: 320 });
 assert.equal(w.json.estaciones.ingenio.alertaDGA, undefined, 'solo lo que muestra el sitio');
 assert.deepEqual(Object.keys(w.json.estaciones), ['ingenio'], 'el sitio muestra solo El Ingenio');
 await post('caudal_config', M, { ajuste: { valor: 20, nota: 'nota interna' } });
@@ -125,11 +129,11 @@ assert.deepEqual([w.json.nivel, w.json.estado, w.json.motivo], ['critico', 'susp
 await post('caudal_config', M, { ajuste: null });
 await post('jornada', M, { suspender: true, motivo: 'Crecida' });
 w = await get('rio');
-assert.deepEqual([w.json.nivel, w.json.estado, w.json.motivo], ['normal', 'suspendido', 'jornada'], 'la suspensión del admin también apaga el sitio');
+assert.deepEqual([w.json.nivel, w.json.estado, w.json.motivo], ['bajo', 'suspendido', 'jornada'], 'la suspensión del admin también apaga el sitio');
 assert.ok(!JSON.stringify(w.json).includes('Crecida'), 'el motivo interno no se publica');
 await post('jornada', M, { suspender: false });
 await post('caudal_config', M, { umbrales: null });
 w = await get('rio');
-assert.deepEqual([w.json.nivel, w.json.estado], [null, null], 'sin umbrales no se publica estado');
-ok('el sitio lee el río sin sesión: habilitado con nivel bajo, normal o alto; suspendido con crítico o jornada suspendida; sin datos internos');
+assert.deepEqual([w.json.nivel, w.json.estado, w.json.umbrales], ['alto', 'habilitado', { alto: 120, critico: 250 }], 'sin umbrales guardados rigen 120 / 250');
+ok('el sitio lee el río sin sesión: habilitado con nivel bajo o alto; suspendido con crítico o jornada suspendida; sin datos internos');
 console.log(`caudal: ${n} grupos de pruebas OK`);

@@ -5,12 +5,11 @@
   if (!cinta || !panel) return;
   var REFRESCO = 5 * 60e3;
   var NIV = {
-    bajo: { c: '#3b8fd6', es: 'Bajo', en: 'Low', txt_es: 'Río tranquilo y con menos fuerza. Ideal para tu primera bajada.', txt_en: 'Calm river with less power. Perfect for your first trip.' },
-    normal: { c: '#2fa463', es: 'Normal', en: 'Normal', txt_es: 'Condiciones normales: olas entretenidas y rápidos clase III–IV.', txt_en: 'Normal conditions: fun waves and class III–IV rapids.' },
+    bajo: { c: '#2fa463', es: 'Bajo', en: 'Low', txt_es: 'Río con menos fuerza: olas entretenidas y rápidos clase III. Ideal para tu primera bajada.', txt_en: 'Less powerful river: fun waves and class III rapids. Perfect for your first trip.' },
     alto: { c: '#f59200', es: 'Alto', en: 'High', txt_es: 'Más agua y olas más grandes. Bajamos con nuestros guías de más experiencia y sin menores de edad.', txt_en: 'More water and bigger waves. We run with our most experienced guides and no minors.' },
     critico: { c: '#c8664f', es: 'Crítico', en: 'Critical', txt_es: 'El río viene con mucha agua. Por precaución pausamos las bajadas y volvemos apenas baje.', txt_en: 'The river is running very high. As a precaution we pause trips and resume as soon as it drops.' }
   };
-  var ORDEN = ['bajo', 'normal', 'alto', 'critico'];
+  var ORDEN = ['bajo', 'alto', 'critico'];
   var D = null, est = null, zonaVista = null, verGraf = false;
 
   var b = function (es, en) { return '<span class="lang-es">' + es + '</span><span class="lang-en">' + en + '</span>'; };
@@ -57,14 +56,14 @@
     // Medidor por zonas (solo en la estación donde se mide el nivel y si hay umbrales)
     var u = D.umbrales;
     if (u && esNivel) {
-      var max = u.critico * 1.3, lim = [0, u.bajo || 0, u.alto, u.critico, max];
+      var max = u.critico * 1.3, lim = [0, u.alto, u.critico, max];
       var zonas = ORDEN.map(function (k, i) { return { k: k, a: lim[i], z: lim[i + 1] }; }).filter(function (z) { return z.z > z.a; });
       var pos = valor == null ? null : Math.max(0, Math.min(100, valor / max * 100));
-      var vista = zonaVista || D.nivel || 'normal';
+      var vista = zonaVista || D.nivel || 'bajo';
       h += '<div class="rio-medidor"><div class="rio-barra">' + zonas.map(function (z) {
         return '<button type="button" class="rio-zona' + (z.k === vista ? ' on' : '') + '" data-zona="' + z.k + '" style="flex:' + (z.z - z.a) + ';--c:' + NIV[z.k].c + '"><span>' + b(NIV[z.k].es, NIV[z.k].en) + '</span></button>';
       }).join('') + (pos == null ? '' : '<div class="rio-marca" style="--p:' + pos + '%"><b>' + num(valor) + '</b></div>') + '</div>';
-      h += '<div class="rio-escala">' + [u.bajo, u.alto, u.critico].map(function (v) { return v ? '<span style="left:' + (v / max * 100) + '%">' + num(v) + '</span>' : ''; }).join('') + '</div>';
+      h += '<div class="rio-escala">' + [u.alto, u.critico].map(function (v) { return v ? '<span style="left:' + (v / max * 100) + '%">' + num(v) + '</span>' : ''; }).join('') + '</div>';
       var nz = NIV[vista];
       h += '<p class="rio-expl" style="--c:' + nz.c + '"><b>' + b(nz.es, nz.en) + (vista === D.nivel ? b(' · ahora', ' · now') : '') + '</b> ' + b(nz.txt_es, nz.txt_en) + '</p>';
       h += '<p class="rio-ayuda">' + b('Toca cada color para ver qué significa ese nivel.', 'Tap each colour to see what that level means.') + '</p></div>';

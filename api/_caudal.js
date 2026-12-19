@@ -72,12 +72,19 @@ export function resumir(d, ahoraMs = Date.now()) {
 }
 
 // Nivel operacional según los umbrales que define el admin (m³/s, medidos en la estación elegida). Sin umbrales → null.
+// Tres niveles: bajo (menos de "alto"), alto (desde "alto" hasta "crítico") y crítico (sobre "crítico").
 export function nivel(caudal, u) {
   if (caudal === null || caudal === undefined || !u || !(u.alto > 0) || !(u.critico > 0)) return null;
   if (caudal > u.critico) return 'critico';
-  if (caudal > u.alto) return 'alto';
-  if (u.bajo > 0 && caudal < u.bajo) return 'bajo';
-  return 'normal';
+  if (caudal >= u.alto) return 'alto';
+  return 'bajo';
+}
+
+// Umbrales con que opera la empresa (El Ingenio): alto desde 120 m³/s, crítico sobre 250 m³/s. El admin puede cambiarlos
+// en la app; los guardados con el esquema antiguo de cuatro niveles (sin "tres") se reemplazan por estos.
+export const UMBRALES_BASE = { alto: 120, critico: 250, estacion: 'ingenio', tres: true };
+export function umbralesDe(guardados) {
+  return guardados && guardados.tres && guardados.alto > 0 && guardados.critico > guardados.alto ? guardados : { ...UMBRALES_BASE };
 }
 
 // ---- lectura con caché en memoria + respaldo en la base

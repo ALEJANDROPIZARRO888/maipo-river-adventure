@@ -684,15 +684,13 @@ function tarjetaCaudal() {
     <div class="muted small" style="margin-top:6px">${f && f.viejo ? '<b>Sin conexión con la fuente:</b> última lectura guardada. ' : ''}${medido ? `Medido ${esc(horaDe(medido))} · <span data-hace="${medido}">${hace(medido)}</span> · ` : ''}<a href="${esc(c.web)}" target="_blank" rel="noopener">chilewaterlevels.com</a> (DGA provisorio). Revisa siempre el río.</div>
     ${adm ? `<div class="row">${susp ? `<button class="ok" data-a="jornada" data-on="0">Reanudar la jornada</button>` : `<button class="bad" data-a="jornada" data-on="1">Suspender la jornada</button>`}
         <button class="ghost" data-a="caudalAhora">Actualizar</button></div>
-      ${!u ? '<div class="info small">Define tus umbrales para que la app calcule el nivel (bajo, normal, alto, crítico).</div>' : ''}
-      <details data-k="caudal-ajustes"${abierto('caudal-ajustes', !u) ? ' open' : ''}><summary><b>Corregir caudal y umbrales</b></summary>
+      <details data-k="caudal-ajustes"${abierto('caudal-ajustes', false) ? ' open' : ''}><summary><b>Corregir caudal y umbrales</b></summary>
         <form data-f="caudalAjuste"><div class="grid2"><div><label for="ca-v">Caudal medido hoy (m³/s)</label><input id="ca-v" name="valor" type="number" step="0.1" min="0" inputmode="decimal" value="${aj ? esc(aj.valor) : ''}"></div>
           <div><label for="ca-n">Nota</label><input id="ca-n" name="nota" maxlength="200" value="${aj && aj.nota ? esc(aj.nota) : ''}" placeholder="Ej.: medido en la regla de San Alfonso"></div></div>
           <div class="row"><button type="submit">Guardar corrección</button>${aj ? '<button type="button" class="ghost" data-a="quitarAjuste">Volver al dato de la DGA</button>' : ''}</div></form>
-        <form data-f="umbrales"><p class="small muted">Nivel según la estación elegida, en m³/s, con los valores con que ustedes operan. El caudal del Maipo cambia mucho con el deshielo.</p>
+        <form data-f="umbrales"><p class="small muted">Tres niveles según la estación elegida, en m³/s: bajo (menos de «alto»), alto y crítico. Hoy: alto desde 120, crítico sobre 250. El caudal del Maipo cambia mucho con el deshielo.</p>
           <label for="um-e">Estación</label><select id="um-e" name="estacion">${Object.entries({ ingenio: 'El Ingenio (arriba de San Alfonso)', manzano: 'El Manzano (abajo de San José)' }).map(([k, t]) => `<option value="${k}"${c.estacionNivel === k ? ' selected' : ''}>${t}</option>`).join('')}</select>
-          <div class="grid3"><div><label for="um-b">Bajo: menos de</label><input id="um-b" name="bajo" type="number" min="0" step="1" inputmode="numeric" value="${u && u.bajo !== null ? esc(u.bajo) : ''}"></div>
-          <div><label for="um-a">Alto: más de</label><input id="um-a" name="alto" type="number" min="0" step="1" inputmode="numeric" required value="${u ? esc(u.alto) : ''}"></div>
+          <div class="grid2"><div><label for="um-a">Alto: desde</label><input id="um-a" name="alto" type="number" min="0" step="1" inputmode="numeric" required value="${u ? esc(u.alto) : ''}"></div>
           <div><label for="um-c">Crítico: más de</label><input id="um-c" name="critico" type="number" min="0" step="1" inputmode="numeric" required value="${u ? esc(u.critico) : ''}"></div></div>
           <div class="row"><button type="submit">Guardar umbrales</button></div></form>
       </details>` : ''}
@@ -1575,7 +1573,7 @@ document.addEventListener('submit', e => {
         await refrescar(true); sincronizarPush(); return;
       }
       if (k === 'caudalAjuste') { S.caudal = await post('caudal_config', { ajuste: { valor: d.valor, nota: d.nota } }); S.caudalAt = Date.now(); aviso('Caudal corregido para hoy'); render(); return; }
-      if (k === 'umbrales') { S.caudal = await post('caudal_config', { umbrales: { estacion: d.estacion, bajo: d.bajo, alto: d.alto, critico: d.critico } }); S.caudalAt = Date.now(); aviso('Umbrales guardados'); render(); return; }
+      if (k === 'umbrales') { S.caudal = await post('caudal_config', { umbrales: { estacion: d.estacion, alto: d.alto, critico: d.critico } }); S.caudalAt = Date.now(); aviso('Umbrales guardados'); render(); return; }
       if (k === 'nuevoMiembro') {
         const r = await post('equipo_crear', { nombre: d.nombre, telefono: d.telefono, correo: d.correo, tipo: d.tipo || 'trabajador', funciones: fn, permisos: d.recep && (d.tipo || 'trabajador') === 'trabajador' ? PERMISOS : [] });
         S.clave = { nombre: d.nombre, usuario: r.usuario, clave: r.clave, correoEnviado: r.correoEnviado }; await refrescar(true); window.scrollTo(0, 0); return;

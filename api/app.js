@@ -11,7 +11,7 @@ import { ensureVideos, misVideos, guardarVideo, guardarMpPerfil, publicarVideo, 
 import { estadoFichasDrive, enviarFichasDrive, ensureFichasDrive } from './_fichasDrive.js';
 import { estadoReservasDrive, enviarReservasDrive, ensureReservasDrive } from './_reservasDrive.js';
 import { waitUntil } from '@vercel/functions';
-import { caudalActual, nivel, ESTACIONES, FUENTE_WEB } from './_caudal.js';
+import { caudalActual, nivel, umbralesDe, ESTACIONES, FUENTE_WEB } from './_caudal.js';
 
 // API de la app del personal. Un solo endpoint: GET ?a=<consulta> y POST {accion, ...}. Todo (salvo instalar e iniciar sesión)
 // exige la sesión de una cuenta; los admin ven todo lo operacional y cada trabajador solo lo suyo.
@@ -558,10 +558,11 @@ async function confSet(q, k, v) {
 const delDia = (x, hoy) => (x && x.fecha === hoy ? x : null);
 async function caudal({ q, query }) {
   const hoy = hoyCL();
-  const [fuente, umbrales, ajusteRaw, jornadaRaw] = await Promise.all([
+  const [fuente, umbralesRaw, ajusteRaw, jornadaRaw] = await Promise.all([
     caudalActual(q, { forzar: query.forzar === '1' }), confGet(q, 'caudal_umbrales'), confGet(q, 'caudal_ajuste'), confGet(q, 'jornada')]);
   const ajuste = delDia(ajusteRaw, hoy), jornada = delDia(jornadaRaw, hoy);
-  const est = (umbrales && ESTACIONES[umbrales.estacion]) ? umbrales.estacion : 'ingenio';
+  const umbrales = umbralesDe(umbralesRaw);
+  const est = ESTACIONES[umbrales.estacion] ? umbrales.estacion : 'ingenio';
   const medido = fuente && fuente.estaciones[est] ? fuente.estaciones[est].caudal : null;
   const valor = ajuste ? ajuste.valor : medido;
   const nv = nivel(valor, umbrales);
@@ -570,13 +571,14 @@ async function caudal({ q, query }) {
   return { hoy, fuente, web: FUENTE_WEB, umbrales, estacionNivel: est, ajuste, jornada, valorNivel: valor, nivel: nv };
 }
 // Estado público del río para el sitio web (sin sesión): caudal, nivel con los umbrales del admin y si hoy se rema.
-// Habilitado con el río bajo, normal o alto; suspendido con el río crítico o si el admin suspendió la jornada.
+// Habilitado con el río bajo o alto; suspendido con el río crítico o si el admin suspendió la jornada.
 // No expone notas internas ni quién corrigió. No dispara avisos (lo lee cualquier visitante).
 async function rio({ q }) {
   const hoy = hoyCL();
-  const [fuente, umbrales, ajusteRaw, jornadaRaw] = await Promise.all([caudalActual(q), confGet(q, 'caudal_umbrales'), confGet(q, 'caudal_ajuste'), confGet(q, 'jornada')]);
+  const [fuente, umbralesRaw, ajusteRaw, jornadaRaw] = await Promise.all([caudalActual(q), confGet(q, 'caudal_umbrales'), confGet(q, 'caudal_ajuste'), confGet(q, 'jornada')]);
   const ajuste = delDia(ajusteRaw, hoy), jornada = delDia(jornadaRaw, hoy);
-  const est = (umbrales && ESTACIONES[umbrales.estacion]) ? umbrales.estacion : 'ingenio';
+  const umbrales = umbralesDe(umbralesRaw);
+  const est = ESTACIONES[umbrales.estacion] ? umbrales.estacion : 'ingenio';
   const medido = fuente && fuente.estaciones[est] ? fuente.estaciones[est].caudal : null;
   const valor = ajuste ? ajuste.valor : medido;
   const nv = nivel(valor, umbrales);
@@ -586,7 +588,7 @@ async function rio({ q }) {
     [k, { nombre: e.nombre, donde: e.donde, caudal: e.caudal, tendencia: e.tendencia, medidoEn: e.medidoEn, serie: e.serie }])) : null;
   return {
     hoy, estado, motivo: suspendida ? 'jornada' : nv === 'critico' ? 'critico' : null, nivel: nv, valor, ajustado: !!ajuste, estacion: est,
-    umbrales: umbrales ? { bajo: umbrales.bajo ?? null, alto: umbrales.alto, critico: umbrales.critico } : null,
+    umbrales: { alto: umbrales.alto, critico: umbrales.critico },
     estaciones, clima: fuente ? fuente.clima : null, viejo: !!(fuente && fuente.viejo), leidoEn: fuente ? fuente.leidoEn : null, web: FUENTE_WEB
   };
 }
@@ -597,9 +599,9 @@ async function caudalConfig({ q, yo, b }) {
     const u = b.umbrales;
     if (u === null) await confSet(q, 'caudal_umbrales', null);
     else {
-      const bajo = numPos(u.bajo), alto = numPos(u.alto), critico = numPos(u.critico), estacion = ESTACIONES[u.estacion] ? u.estacion : 'ingenio';
-      if (!(alto > 0) || !(critico > alto) || (bajo !== null && !(bajo < alto))) throw new Fallo(400, 'Revisa los umbrales: bajo < alto < crítico.');
-      await confSet(q, 'caudal_umbrales', { bajo, alto, critico, estacion, por: yo.nombre, en: Date.now() });
+      const alto = numPos(u.alto), critico = numPos(u.critico), estacion = ESTACIONES[u.estacion] ? u.estacion : 'ingenio';
+      if (!(alto > 0) || !(critico > alto)) throw new Fallo(400, 'Revisa los umbrales: alto < crítico.');
+      await confSet(q, 'caudal_umbrales', { alto, critico, estacion, tres: true, por: yo.nombre, en: Date.now() });
     }
   }
   if ('ajuste' in b) {

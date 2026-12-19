@@ -74,6 +74,9 @@ Una sola app con dos áreas según el tipo de cuenta. Se instala desde el navega
 - **Avisos al celular (push):** cada persona los activa una vez desde la app ("Activar avisos"). Llegan aunque la app esté cerrada y al tocarlos abren la pantalla que corresponde. Cada teléfono queda ligado a una sola cuenta y se desvincula al cerrar sesión. En Perfil hay un botón "Probar avisos".
   - **Admin recibe:** reserva nueva de la web, fichas completas de una reserva, y cuando un trabajador acepta, rechaza (con reemplazo sugerido) o cierra su turno.
   - **Trabajador recibe:** solicitud de bajada (con función, tramo y monto), aviso si lo sacan de una bajada, y cuando le pagan.
+  - **Riesgo médico (`api/_riesgo.js`):** si la ficha declara enfermedad crónica, medicamentos, alergia, lesión u operación reciente, embarazo u "otros" (el régimen alimenticio no cuenta), se avisa:
+    - a la **recepción y administración** apenas llega la ficha (una vez por ficha), con el detalle, si sabe nadar y la salida;
+    - al **guía de la balsa** del pasajero cuando acepta su turno (antes no ve datos de salud) o cuando el pasajero llega a una balsa cuyo guía ya aceptó. Si el pasajero cambia de balsa, se avisa al guía nuevo. Marcas en `fichas.riesgo_recep_en` y `fichas.riesgo_guia_id` evitan repetir.
   - **iPhone:** los avisos solo funcionan con la app instalada en la pantalla de inicio (iOS 16.4 o superior).
   - **Técnica:** librería `web-push`; las llaves VAPID se guardan en la tabla `config` (no hay que configurar nada). Solo se aceptan direcciones de los servicios de push de Chrome, Firefox, Safari y Edge. Si el envío falla, la operación (publicar, aceptar, reservar…) sigue igual y el aviso queda en el centro de avisos de la app.
 - **Aún no incluye:** fotos y videos (Mercado Pago), caudal DGA, WhatsApp Business, recordatorios programados, PDF del consentimiento, registro propio de trabajadores y cola de cambios sin señal.

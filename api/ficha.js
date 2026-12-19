@@ -99,6 +99,8 @@ export default async function handler(req, res) {
         }
       }
       await q`update fichas set bajada_id = ${bajada}, bote_id = ${bote} where id = ${id}`;
+      // Si el pasajero tiene riesgo médico y cambió de balsa, se avisa al guía de la balsa nueva.
+      await import('./_riesgo.js').then(m => m.avisarRiesgo(q, { ids: [id] })).catch(() => {});
       return res.status(200).json({ ok: true });
     }
 
@@ -259,6 +261,8 @@ export default async function handler(req, res) {
 
     await Promise.allSettled([
       // Aviso al celular de los admin cuando la última ficha de una reserva queda lista (app del equipo). Aislado del flujo del cliente.
+      // Riesgo médico declarado: aviso a la recepción (y al guía de su balsa, si ya tiene una con guía confirmado).
+      import('./_riesgo.js').then(m => m.avisarRiesgo(q, { ids: [nueva.id] })).catch(() => {}),
       r && total === r.personas ? import('./_notif.js').then(m => m.fichasCompletas({ titular: r.nombre, total, personas: r.personas, fecha: r.fecha, horario: r.horario })).catch(() => {}) : null,
       sendMail({
         to: correo,

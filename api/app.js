@@ -1,6 +1,7 @@
 import { db, cors, body, clientIp, sendMail, esc, isAdmin, emailShell, clp, fmtFecha } from './_lib.js';
 import { ensureApp, cuentaDe, tienePermiso, PERMISOS, firmar, hashClave, claveOk, claveTemporal, bloqueado, registrarFallo, limpiarFallos, usuarioLibre, hoyCL, hashToken, nuevoToken } from './_auth.js';
 import { materializar, salidasDe, TRAMOS } from './_bajadas.js';
+import { avisarRiesgo } from './_riesgo.js';
 import { tarifa, puestosDe, distribuirFichas, elegirPersonal, choque, resumenPago, balsasNecesarias, tieneCondicion, FUNCIONES, NOMBRE_FUNCION } from './_auto.js';
 import { notificar } from './_notif.js';
 import { vapid, suscripcionValida, guardarSuscripcion, borrarSuscripcion, enviarPush } from './_push.js';
@@ -250,6 +251,7 @@ async function autodistribuir({ q, yo, b }) {
   const ops = [q`update fichas set bote_id = null where id = any(${fichas.map(f => f.id)}::int[])`];
   for (const [bid, ids] of porBote) ops.push(q`update fichas set bote_id = ${bid} where id = any(${ids}::int[])`);
   await q.transaction(ops);
+  await avisarRiesgo(q, { bajadaId: bj.id }); // pasajeros con riesgo médico que quedaron en una balsa con guía confirmado
   // La recepción reparte pasajeros en las balsas; el personal de cada salida lo arma administración.
   if (yo.tipo !== 'admin') return { ok: true, distribuidos: Object.keys(asignacion).length, sobran: sobran.length, asignados: 0, sinPersonal: [] };
 
@@ -328,6 +330,7 @@ async function responder({ q, yo, b }) {
     // Condicional: si la persona toca "Aceptar" dos veces, solo la primera cambia el estado y avisa al admin.
     const ganado = await q`update turnos set estado = 'aceptado', respondido_en = now() where id = ${id} and estado = 'asignado' returning id`;
     if (!ganado.length) throw new Fallo(409, 'Este turno ya fue respondido.');
+    if (t.funcion === 'guia') await avisarRiesgo(q, { bajadaId: t.bajada_id }); // ya puede ver la salud de sus pasajeros: se le avisa quién tiene riesgo
     await notificar(q, 'admins', { tipo: 'aceptado', titulo: `${quien} aceptó la bajada de ${t.horario}`, cuerpo: `${NOMBRE_FUNCION[t.funcion]} · ${cuando}`, ruta: 'armar:' + t.fecha, ref: t.bajada_id });
     return { ok: true, estado: 'aceptado' };
   }

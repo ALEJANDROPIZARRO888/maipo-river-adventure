@@ -112,6 +112,7 @@ assert.equal(w.json.nivel, 'normal'); assert.equal(w.json.estado, 'habilitado');
 assert.equal(w.json.estaciones.ingenio.caudal, 230); assert.ok(w.json.estaciones.ingenio.serie.length > 20);
 assert.deepEqual(w.json.umbrales, { bajo: 40, alto: 250, critico: 320 });
 assert.equal(w.json.estaciones.ingenio.alertaDGA, undefined, 'solo lo que muestra el sitio');
+assert.deepEqual(Object.keys(w.json.estaciones), ['ingenio'], 'el sitio muestra solo El Ingenio');
 await post('caudal_config', M, { ajuste: { valor: 20, nota: 'nota interna' } });
 w = await get('rio');
 assert.deepEqual([w.json.nivel, w.json.estado, w.json.valor, w.json.ajustado], ['bajo', 'habilitado', 20, true]);

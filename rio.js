@@ -8,7 +8,7 @@
     bajo: { c: '#3b8fd6', es: 'Bajo', en: 'Low', txt_es: 'Río tranquilo y con menos fuerza. Ideal para tu primera bajada.', txt_en: 'Calm river with less power. Perfect for your first trip.' },
     normal: { c: '#2fa463', es: 'Normal', en: 'Normal', txt_es: 'Condiciones normales: olas entretenidas y rápidos clase III–IV.', txt_en: 'Normal conditions: fun waves and class III–IV rapids.' },
     alto: { c: '#f59200', es: 'Alto', en: 'High', txt_es: 'Más agua y olas más grandes. Bajamos con nuestros guías de más experiencia y sin menores de edad.', txt_en: 'More water and bigger waves. We run with our most experienced guides and no minors.' },
-    critico: { c: '#e23b2e', es: 'Crítico', en: 'Critical', txt_es: 'El río supera nuestro límite de seguridad. Suspendemos las bajadas hasta que baje.', txt_en: 'The river is over our safety limit. Trips are suspended until it drops.' }
+    critico: { c: '#c8664f', es: 'Crítico', en: 'Critical', txt_es: 'El río viene con mucha agua. Por precaución pausamos las bajadas y volvemos apenas baje.', txt_en: 'The river is running very high. As a precaution we pause trips and resume as soon as it drops.' }
   };
   var ORDEN = ['bajo', 'normal', 'alto', 'critico'];
   var D = null, est = null, zonaVista = null, verGraf = false;
@@ -31,7 +31,7 @@
     var ok = D.estado === 'habilitado', n = NIV[D.nivel];
     var frase = ok
       ? b('Rafting habilitado', 'Rafting open') + ' <i>·</i> ' + b('Río Maipo en nivel ' + n.es.toLowerCase(), 'Maipo River ' + n.en.toLowerCase()) + (D.valor != null ? ' <i>·</i> ' + num(D.valor) + ' m³/s' : '') + ' <i>·</i> ' + b('Reserva hoy', 'Book today')
-      : b('Rafting suspendido', 'Rafting suspended') + ' <i>·</i> ' + (D.motivo === 'jornada' ? b('Hoy no hay bajadas por las condiciones del río', 'No trips today due to river conditions') : b('El río supera el límite seguro', 'The river is over the safe limit')) + (D.valor != null ? ' <i>·</i> ' + num(D.valor) + ' m³/s' : '');
+      : b('Rafting suspendido', 'Rafting suspended') + ' <i>·</i> ' + (D.motivo === 'jornada' ? b('Hoy no hay bajadas por las condiciones del río', 'No trips today due to river conditions') : b('Volvemos apenas el río baje', 'We are back as soon as the river drops')) + (D.valor != null ? ' <i>·</i> ' + num(D.valor) + ' m³/s' : '');
     var item = '<span class="rio-cinta-it"><b class="rio-punto"></b>' + frase + '</span>';
     cinta.className = 'rio-cinta ' + (ok ? 'ok' : 'stop');
     cinta.innerHTML = '<a href="' + (ok ? '#reserva' : '#rioPanel') + '" class="rio-cinta-pista" aria-label="' + (ok ? 'Rafting habilitado' : 'Rafting suspendido') + '"><span class="rio-cinta-mov">' + item + item + item + item + '</span><span class="rio-cinta-mov" aria-hidden="true">' + item + item + item + item + '</span></a>';
@@ -48,10 +48,7 @@
     var n = esNivel && D.nivel ? NIV[D.nivel] : null;
     var h = '';
     h += '<div class="rio-top"><span class="rio-vivo"><b></b>' + b('En vivo · Río Maipo', 'Live · Maipo River') + '</span><span class="rio-hace">' + b('Medido ', 'Measured ') + (e.medidoEn ? hace(e.medidoEn) : '–') + (D.viejo ? ' · ' + b('sin conexión con la fuente', 'source offline') : '') + '</span></div>';
-    h += '<div class="rio-tabs" role="tablist">' + Object.keys(D.estaciones).map(function (k) {
-      var s = D.estaciones[k];
-      return '<button type="button" role="tab" aria-selected="' + (k === est) + '" data-est="' + k + '"><b>' + esc(s.nombre) + '</b><small>' + esc(s.donde) + '</small></button>';
-    }).join('') + '</div>';
+    h += '<p class="rio-est"><b>' + b('Estación ', 'Station ') + esc(e.nombre) + '</b> · ' + b(esc(e.donde), 'upstream of San Alfonso') + '</p>';
     h += '<div class="rio-dato"><div class="rio-num"><strong>' + num(valor) + '</strong><span>m³/s</span>' + (t ? '<em class="rio-t ' + e.tendencia + '" title="Últimas 3 horas">' + t[0] + ' ' + b(t[1], t[2]) + '</em>' : '') + '</div>';
     if (n) h += '<span class="rio-nivel" style="--c:' + n.c + '">' + b('Nivel ' + n.es, n.en + ' level') + '</span>';
     h += '<p class="rio-litros">' + b('≈ ' + num(valor != null ? valor * 1000 : null) + ' litros de agua por segundo', '≈ ' + num(valor != null ? valor * 1000 : null) + ' litres of water per second') + (esNivel && D.ajustado ? ' · ' + b('corregido hoy por nuestros guías', 'adjusted today by our guides') : '') + '</p>';
@@ -103,8 +100,7 @@
 
   // Interacción: pestañas de estación, zonas del medidor y cursor sobre el gráfico
   panel.addEventListener('click', function (ev) {
-    var t = ev.target.closest('[data-est]'); if (t) { est = t.getAttribute('data-est'); zonaVista = null; pintarPanel(); return; }
-    if (ev.target.closest('[data-graf]')) { verGraf = !verGraf; pintarPanel(); return; }
+        if (ev.target.closest('[data-graf]')) { verGraf = !verGraf; pintarPanel(); return; }
     var z = ev.target.closest('[data-zona]'); if (z) { zonaVista = z.getAttribute('data-zona'); pintarPanel(); }
   });
   function cursor(ev) {
@@ -124,7 +120,7 @@
   function cargar() {
     fetch('/api/app?a=rio', { headers: { accept: 'application/json' } })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (d) { D = d; D._t = Date.now(); if (!est || !d.estaciones || !d.estaciones[est]) est = d.estacion; pintarCinta(); pintarPanel(); })
+      .then(function (d) { D = d; D._t = Date.now(); est = 'ingenio'; if (!d.estaciones || !d.estaciones.ingenio) d.estaciones = null; pintarCinta(); pintarPanel(); })
       .catch(function () { if (!D) { cinta.hidden = true; panel.hidden = true; } });
   }
   cargar();

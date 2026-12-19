@@ -582,7 +582,7 @@ async function rio({ q }) {
   const nv = nivel(valor, umbrales);
   const suspendida = !!(jornada && jornada.suspendida);
   const estado = suspendida || nv === 'critico' ? 'suspendido' : nv ? 'habilitado' : null;
-  const estaciones = fuente ? Object.fromEntries(Object.entries(fuente.estaciones).map(([k, e]) =>
+  const estaciones = fuente ? Object.fromEntries(Object.entries(fuente.estaciones).filter(([k]) => k === 'ingenio').map(([k, e]) =>
     [k, { nombre: e.nombre, donde: e.donde, caudal: e.caudal, tendencia: e.tendencia, medidoEn: e.medidoEn, serie: e.serie }])) : null;
   return {
     hoy, estado, motivo: suspendida ? 'jornada' : nv === 'critico' ? 'critico' : null, nivel: nv, valor, ajustado: !!ajuste, estacion: est,

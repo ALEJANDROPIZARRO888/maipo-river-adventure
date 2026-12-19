@@ -80,9 +80,9 @@ export function nivel(caudal, u) {
   return 'bajo';
 }
 
-// Umbrales con que opera la empresa (El Ingenio): alto desde 120 m³/s, crítico sobre 250 m³/s. El admin puede cambiarlos
+// Umbrales con que opera la empresa (El Ingenio): alto desde 120 m³/s, crítico sobre 280 m³/s. El admin puede cambiarlos
 // en la app; los guardados con el esquema antiguo de cuatro niveles (sin "tres") se reemplazan por estos.
-export const UMBRALES_BASE = { alto: 120, critico: 250, estacion: 'ingenio', tres: true };
+export const UMBRALES_BASE = { alto: 120, critico: 280, estacion: 'ingenio', tres: true };
 export function umbralesDe(guardados) {
   return guardados && guardados.tres && guardados.alto > 0 && guardados.critico > guardados.alto ? guardados : { ...UMBRALES_BASE };
 }

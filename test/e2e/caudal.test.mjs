@@ -43,8 +43,8 @@ assert.equal(C.nivel(200, null), null, 'sin umbrales no se inventa un nivel');
 const u = { alto: 250, critico: 320 };
 assert.deepEqual([30, 249, 250, 320, 321].map(v => C.nivel(v, u)), ['bajo', 'bajo', 'alto', 'alto', 'critico'], 'tres niveles: bajo, alto, crítico');
 const base = C.umbralesDe(null);
-assert.deepEqual([base.alto, base.critico, base.estacion], [120, 250, 'ingenio'], 'sin umbrales guardados: alto desde 120, crítico sobre 250');
-assert.deepEqual([119, 120, 250, 251].map(v => C.nivel(v, base)), ['bajo', 'alto', 'alto', 'critico']);
+assert.deepEqual([base.alto, base.critico, base.estacion], [120, 280, 'ingenio'], 'sin umbrales guardados: alto desde 120, crítico sobre 280');
+assert.deepEqual([119, 120, 280, 281].map(v => C.nivel(v, base)), ['bajo', 'alto', 'alto', 'critico']);
 assert.equal(C.umbralesDe({ bajo: 40, alto: 300, critico: 400 }).alto, 120, 'los umbrales del esquema antiguo (4 niveles) se reemplazan');
 assert.throws(() => C.resumir({}), /sin estaciones/);
 ok('tendencia, nivel y validación de la respuesta');
@@ -134,6 +134,6 @@ assert.ok(!JSON.stringify(w.json).includes('Crecida'), 'el motivo interno no se 
 await post('jornada', M, { suspender: false });
 await post('caudal_config', M, { umbrales: null });
 w = await get('rio');
-assert.deepEqual([w.json.nivel, w.json.estado, w.json.umbrales], ['alto', 'habilitado', { alto: 120, critico: 250 }], 'sin umbrales guardados rigen 120 / 250');
+assert.deepEqual([w.json.nivel, w.json.estado, w.json.umbrales], ['alto', 'habilitado', { alto: 120, critico: 280 }], 'sin umbrales guardados rigen 120 / 280');
 ok('el sitio lee el río sin sesión: habilitado con nivel bajo o alto; suspendido con crítico o jornada suspendida; sin datos internos');
 console.log(`caudal: ${n} grupos de pruebas OK`);

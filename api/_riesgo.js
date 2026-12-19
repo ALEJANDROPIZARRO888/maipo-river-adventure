@@ -27,7 +27,7 @@ export function riesgoMedico(f) {
 const hoyCL = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
 
 // Nivel del río ahora, con la misma regla que la tarjeta de caudal de la app: umbrales del admin y, si hay, la corrección
-// manual del día (que manda sobre la medición). Sin umbrales guardados se usan los de la empresa (120 / 250).
+// manual del día (que manda sobre la medición). Sin umbrales guardados se usan los de la empresa (120 / 280).
 async function confGet(q, k) { const [r] = await q`select v from config where k = ${k}`; if (!r) return null; try { return JSON.parse(r.v); } catch { return null; } }
 export async function nivelActual(q = db()) {
   const umbrales = umbralesDe(await confGet(q, 'caudal_umbrales'));

@@ -205,6 +205,9 @@ export default async function handler(req, res) {
               ${emergencia}, ${medico}, ${menor}, ${apo}::jsonb, true, ${firma}, ${ip}, ${salida || null}, ${tramo || null},
               ${edad}, ${sabeNadar}, ${usoImagen}, ${consentTexto || null}, ${lang}, ${grupo}, ${acompanantes}, ${firmaImg},
               ${peso}, ${plantilla ? JSON.stringify(contactos) : null}::jsonb, ${salud ? JSON.stringify(salud) : null}::jsonb, ${embarque}, ${consentDatos}) returning id`;
+    // Riesgo médico (y "no sabe nadar" si hoy el río está alto): aviso a la recepción y al guía de su balsa, si ya tiene.
+    // Corre después de responder: leer el caudal no debe demorar al pasajero.
+    try { waitUntil(import('./_riesgo.js').then(m => m.avisarRiesgo(q, { ids: [nueva.id] })).catch(() => {})); } catch {}
     // Copia en el Drive de la empresa (PDF + fila en la planilla). Corre después de responder; si falla, el cron la reintenta.
     try { waitUntil(enviarFichasDrive(q, { ids: [nueva.id] }).catch(e => console.error('ficha a drive', e && e.message))); } catch {}
     if (r) await reservaCambio(q, r.id); // la planilla del día muestra cuántas fichas lleva cada reserva
@@ -261,8 +264,6 @@ export default async function handler(req, res) {
 
     await Promise.allSettled([
       // Aviso al celular de los admin cuando la última ficha de una reserva queda lista (app del equipo). Aislado del flujo del cliente.
-      // Riesgo médico declarado: aviso a la recepción (y al guía de su balsa, si ya tiene una con guía confirmado).
-      import('./_riesgo.js').then(m => m.avisarRiesgo(q, { ids: [nueva.id] })).catch(() => {}),
       r && total === r.personas ? import('./_notif.js').then(m => m.fichasCompletas({ titular: r.nombre, total, personas: r.personas, fecha: r.fecha, horario: r.horario })).catch(() => {}) : null,
       sendMail({
         to: correo,

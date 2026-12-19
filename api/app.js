@@ -1,7 +1,7 @@
 import { db, cors, body, clientIp, sendMail, esc, isAdmin, emailShell, clp, fmtFecha } from './_lib.js';
 import { ensureApp, cuentaDe, tienePermiso, PERMISOS, firmar, hashClave, claveOk, claveTemporal, bloqueado, registrarFallo, limpiarFallos, usuarioLibre, hoyCL, hashToken, nuevoToken } from './_auth.js';
 import { materializar, salidasDe, TRAMOS } from './_bajadas.js';
-import { avisarRiesgo } from './_riesgo.js';
+import { avisarRiesgo, NIVELES_NADO } from './_riesgo.js';
 import { tarifa, puestosDe, distribuirFichas, elegirPersonal, choque, resumenPago, balsasNecesarias, tieneCondicion, FUNCIONES, NOMBRE_FUNCION } from './_auto.js';
 import { notificar } from './_notif.js';
 import { vapid, suscripcionValida, guardarSuscripcion, borrarSuscripcion, enviarPush } from './_push.js';
@@ -564,7 +564,10 @@ async function caudal({ q, query }) {
   const est = (umbrales && ESTACIONES[umbrales.estacion]) ? umbrales.estacion : 'ingenio';
   const medido = fuente && fuente.estaciones[est] ? fuente.estaciones[est].caudal : null;
   const valor = ajuste ? ajuste.valor : medido;
-  return { hoy, fuente, web: FUENTE_WEB, umbrales, estacionNivel: est, ajuste, jornada, valorNivel: valor, nivel: nivel(valor, umbrales) };
+  const nv = nivel(valor, umbrales);
+  // Río alto: avisar por los pasajeros de hoy que no saben nadar (una vez por ficha y por guía).
+  if (NIVELES_NADO.includes(nv)) await avisarRiesgo(q, { fecha: hoy, nivelHoy: { nivel: nv, valor } });
+  return { hoy, fuente, web: FUENTE_WEB, umbrales, estacionNivel: est, ajuste, jornada, valorNivel: valor, nivel: nv };
 }
 const numPos = v => { const n = v === '' || v === null || v === undefined ? null : Number(v); if (n !== null && !(n >= 0 && n < 5000)) throw new Fallo(400, 'Caudal inválido (m³/s).'); return n; };
 async function caudalConfig({ q, yo, b }) {

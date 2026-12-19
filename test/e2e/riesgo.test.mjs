@@ -5,7 +5,8 @@ import { imp, montar } from './_db.mjs';
 
 const { q } = await montar();
 const H = { app: (await imp('api/app.js')).default, reservas: (await imp('api/reservas.js')).default, ficha: (await imp('api/ficha.js')).default };
-const { riesgoMedico } = await imp('api/_riesgo.js');
+const { riesgoMedico, avisarRiesgo } = await imp('api/_riesgo.js');
+globalThis.fetch = async () => { throw new Error('sin red en pruebas'); }; // el caudal se fija con la corrección manual
 async function call(h, { method = 'GET', query = {}, body, token, ip = '1.1.1.' + Math.floor(Math.random() * 200) } = {}) {
   const req = { method, query, body, headers: { host: 'test.local', 'x-forwarded-for': ip, ...(token ? { authorization: 'Bearer ' + token } : {}) } };
   let status = 200, json; const res = { setHeader() {}, end() {}, status(c) { status = c; return res; }, json(j) { json = j; return res; } };
@@ -14,7 +15,7 @@ async function call(h, { method = 'GET', query = {}, body, token, ip = '1.1.1.' 
 const get = (a, token, query = {}) => call(H.app, { query: { a, ...query }, token });
 const post = (accion, token, body = {}) => call(H.app, { method: 'POST', body: { accion, ...body }, token });
 const login = async r => (await post('login', null, { usuario: r.json.usuario, password: r.json.clave })).json.token;
-const espera = () => new Promise(r => setTimeout(r, 50)); // los avisos de la ficha pública corren sin bloquear la respuesta
+const espera = () => new Promise(r => setTimeout(r, 200)); // los avisos de la ficha pública corren sin bloquear la respuesta
 const riesgos = async cuenta => (await q`select titulo, cuerpo, ruta from avisos where cuenta_id = ${cuenta} and tipo = 'riesgo' order by id`);
 let n = 0; const ok = m => console.log('  ok', ++n, '-', m);
 
@@ -56,11 +57,12 @@ const [luis] = await q`select id from fichas where nombre = 'Luis Pérez'`;
 const aR = await riesgos(rc.json.id), aM = await riesgos(maestra.id);
 assert.equal(aR.length, 1, 'la recepción recibe un aviso, solo por el pasajero con riesgo');
 assert.match(aR[0].titulo, /Riesgo médico: Luis Pérez/);
-assert.match(aR[0].cuerpo, /Enfermedad crónica: Asma/); assert.match(aR[0].cuerpo, /NO SABE NADAR/); assert.match(aR[0].cuerpo, /11:00/);
+assert.match(aR[0].cuerpo, /Enfermedad crónica: Asma/); assert.match(aR[0].cuerpo, /11:00/);
+assert.doesNotMatch(aR[0].cuerpo, /nadar/i, 'no saber nadar no va en el aviso médico');
 assert.equal(aR[0].ruta, 'fichas');
 assert.equal(aM.length, 1, 'administración también');
 for (const g of [g1, g2, kc]) assert.equal((await riesgos(g.json.id)).length, 0, 'los guías aún no: no tienen balsa');
-ok('al llegar la ficha con riesgo se avisa a la recepción y a administración (con el detalle, si sabe nadar y la salida); una dieta no avisa');
+ok('al llegar la ficha con riesgo se avisa a la recepción y a administración (con el detalle y la salida); una dieta no avisa');
 
 // ---- Armado: balsas, guías y publicación
 const s = (await get('dia', M, { fecha: manana })).json.salidas[0];
@@ -108,4 +110,36 @@ assert.equal((await riesgos(rc.json.id)).length, 2, 'la recepción recibe el avi
 assert.equal((await call(H.ficha, { method: 'PATCH', token: R, body: { id: pedro.id, bote_id: boteLuis } })).status, 200);
 assert.ok((await riesgos(g1.json.id)).some(a => /Pedro Pérez/.test(a.titulo) && /Insulina/.test(a.cuerpo)), 'al sentarlo en la balsa, su guía (que ya aceptó) recibe el aviso');
 ok('una ficha que llega tarde avisa a la recepción y, al sentarla en una balsa con guía confirmado, a ese guía');
+
+// ---- No sabe nadar: solo con el río alto y para las salidas de hoy
+const noNada = async cuenta => (await q`select titulo, cuerpo, ruta from avisos where cuenta_id = ${cuenta} and tipo = 'no_nada' order by id`);
+const [{ bote_id: boteHoy }] = await q`select bote_id from fichas where id = ${luis.id}`;
+const guiaLuis = boteHoy === boteLuis ? g1 : g2;
+assert.equal((await noNada(rc.json.id)).length, 0, 'con la salida de mañana no se avisa por no saber nadar');
+const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
+await q`update reservas set fecha = ${hoy} where id = ${rr.json.id}`;
+await q`update bajadas set fecha = ${hoy} where id = ${s.id}`;
+await avisarRiesgo(q, { fecha: hoy });
+assert.equal((await noNada(rc.json.id)).length, 0, 'sin umbrales de caudal configurados no hay nivel: no avisa');
+const conf = async (k, v) => q`insert into config (k, v) values (${k}, ${JSON.stringify(v)}) on conflict (k) do update set v = excluded.v`;
+await conf('caudal_umbrales', { bajo: null, alto: 50, critico: 80, estacion: 'ingenio' });
+await conf('caudal_ajuste', { fecha: hoy, valor: 40 });
+await avisarRiesgo(q, { fecha: hoy });
+assert.equal((await noNada(rc.json.id)).length, 0, 'río normal: no avisa');
+ok('no saber nadar no avisa con la salida de otro día, sin umbrales, ni con el río normal');
+
+// El admin corrige el caudal del día a 62 m³/s (nivel alto): la app relee el caudal y avisa en ese momento.
+const C = await post('caudal_config', M, { ajuste: { valor: 62 } });
+assert.equal(C.status, 200); assert.equal(C.json.nivel, 'alto');
+const nR = await noNada(rc.json.id), nG = await noNada(guiaLuis.json.id);
+assert.equal(nR.length, 1); assert.match(nR[0].titulo, /Río alto: Luis Pérez no sabe nadar/); assert.match(nR[0].cuerpo, /62 m³\/s/); assert.match(nR[0].cuerpo, /hoy 11:00/);
+assert.equal(nG.length, 1, 'el guía de su balsa también'); assert.match(nG[0].titulo, /tu balsa/);
+const otroGuia = guiaLuis === g1 ? g2 : g1;
+assert.equal((await noNada(otroGuia.json.id)).length, 0, 'el guía de otra balsa no');
+assert.equal((await noNada(maestra.id)).length, 1, 'administración también');
+for (let i = 0; i < 3; i++) await get('caudal', M);
+await avisarRiesgo(q, { fecha: hoy });
+assert.deepEqual([(await noNada(rc.json.id)).length, (await noNada(guiaLuis.json.id)).length], [1, 1], 'releer el caudal no repite el aviso');
+assert.equal((await noNada((await q`select id from cuentas where nombre = 'Kevin Kayak'`)[0].id)).length, 0);
+ok('con el río alto se avisa una vez a la recepción, a administración y al guía de su balsa (con el caudal y la salida); releer no repite');
 console.log('riesgo médico: todo ok');

@@ -5,7 +5,7 @@
   if (!cinta || !panel) return;
   var REFRESCO = 5 * 60e3;
   var NIV = {
-    bajo: { c: '#2fa463', es: 'Bajo', en: 'Low', txt_es: 'Río con menos fuerza: olas entretenidas y rápidos clase III. Ideal para tu primera bajada.', txt_en: 'Less powerful river: fun waves and class III rapids. Perfect for your first trip.' },
+    bajo: { c: '#2fa463', es: 'Bajo', en: 'Low', txt_es: 'Río con menos fuerza y olas entretenidas. Ideal para tu primera bajada.', txt_en: 'Less powerful river with fun waves. Perfect for your first trip.' },
     alto: { c: '#f59200', es: 'Alto', en: 'High', txt_es: 'Más agua y olas más grandes. Bajamos con nuestros guías de más experiencia y sin menores de edad.', txt_en: 'More water and bigger waves. We run with our most experienced guides and no minors.' },
     critico: { c: '#c8664f', es: 'Crítico', en: 'Critical', txt_es: 'El río viene con mucha agua. Por precaución pausamos las bajadas y volvemos apenas baje.', txt_en: 'The river is running very high. As a precaution we pause trips and resume as soon as it drops.' }
   };

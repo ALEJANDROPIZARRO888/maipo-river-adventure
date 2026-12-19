@@ -105,4 +105,30 @@ await q`insert into config (k, v) values ('jornada', ${JSON.stringify({ fecha: '
 assert.equal((await get('caudal', T)).json.jornada, null, 'una suspensión de otro día no aplica hoy');
 ok('suspender y reanudar la jornada avisa al equipo una sola vez y vale solo para el día');
 
+// ---- Estado público para el sitio web (sin sesión)
+let w = await get('rio');
+assert.equal(w.status, 200, 'público: no pide sesión');
+assert.equal(w.json.nivel, 'normal'); assert.equal(w.json.estado, 'habilitado'); assert.equal(w.json.motivo, null);
+assert.equal(w.json.estaciones.ingenio.caudal, 230); assert.ok(w.json.estaciones.ingenio.serie.length > 20);
+assert.deepEqual(w.json.umbrales, { bajo: 40, alto: 250, critico: 320 });
+assert.equal(w.json.estaciones.ingenio.alertaDGA, undefined, 'solo lo que muestra el sitio');
+await post('caudal_config', M, { ajuste: { valor: 20, nota: 'nota interna' } });
+w = await get('rio');
+assert.deepEqual([w.json.nivel, w.json.estado, w.json.valor, w.json.ajustado], ['bajo', 'habilitado', 20, true]);
+assert.ok(!JSON.stringify(w.json).includes('nota interna') && !JSON.stringify(w.json).includes('Dueño'), 'no expone notas ni quién corrigió');
+await post('caudal_config', M, { ajuste: { valor: 260 } });
+assert.deepEqual([(await get('rio')).json.nivel, (await get('rio')).json.estado], ['alto', 'habilitado']);
+await post('caudal_config', M, { ajuste: { valor: 321 } });
+w = await get('rio');
+assert.deepEqual([w.json.nivel, w.json.estado, w.json.motivo], ['critico', 'suspendido', 'critico']);
+await post('caudal_config', M, { ajuste: null });
+await post('jornada', M, { suspender: true, motivo: 'Crecida' });
+w = await get('rio');
+assert.deepEqual([w.json.nivel, w.json.estado, w.json.motivo], ['normal', 'suspendido', 'jornada'], 'la suspensión del admin también apaga el sitio');
+assert.ok(!JSON.stringify(w.json).includes('Crecida'), 'el motivo interno no se publica');
+await post('jornada', M, { suspender: false });
+await post('caudal_config', M, { umbrales: null });
+w = await get('rio');
+assert.deepEqual([w.json.nivel, w.json.estado], [null, null], 'sin umbrales no se publica estado');
+ok('el sitio lee el río sin sesión: habilitado con nivel bajo, normal o alto; suspendido con crítico o jornada suspendida; sin datos internos');
 console.log(`caudal: ${n} grupos de pruebas OK`);

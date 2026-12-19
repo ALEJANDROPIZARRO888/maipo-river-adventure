@@ -248,3 +248,57 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var
 .js .sube{opacity:0;transform:translateY(28px);transition:opacity .7s cubic-bezier(.16,1,.3,1),transform .7s cubic-bezier(.16,1,.3,1)}
 .js .sube.visto{opacity:1;transform:none}
 @media(prefers-reduced-motion:reduce){.hero-img,.hero-in,.dot-live{animation:none!important;opacity:1;transform:none}.js .sube{opacity:1;transform:none;transition:none}}
+
+/* ---- Río Maipo en vivo (rio.js): cinta de estado y panel interactivo en la portada ---- */
+.rio-cinta{position:absolute;top:0;left:0;right:0;z-index:4;overflow:hidden;color:#fff;font-weight:900;letter-spacing:.06em;text-transform:uppercase;font-size:clamp(13px,1.5vw,16px);box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.rio-cinta.ok{background:linear-gradient(90deg,#128a46,#1fb25c 50%,#128a46)}
+.rio-cinta.stop{background:linear-gradient(90deg,#a3161b,#d6342b 50%,#a3161b)}
+.rio-cinta-pista{display:flex;width:max-content;color:inherit;text-decoration:none;padding:11px 0}
+.rio-cinta-mov{display:flex;flex:none;animation:rioCinta 34s linear infinite}
+.rio-cinta-it{display:inline-flex;align-items:center;gap:10px;padding:0 34px;white-space:nowrap}
+.rio-cinta-it i{font-style:normal;opacity:.7}
+.rio-punto{width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 0 0 0 rgba(255,255,255,.8);animation:rioLatido 1.6s infinite}
+@keyframes rioCinta{to{transform:translateX(-100%)}}
+@keyframes rioLatido{0%{box-shadow:0 0 0 0 rgba(255,255,255,.75)}100%{box-shadow:0 0 0 12px rgba(255,255,255,0)}}
+.hero:has(.rio-cinta:not([hidden])) .hero-txt{padding-top:56px}
+.rio-panel{margin:30px auto 0;width:min(680px,100%);text-align:left;background:rgba(14,20,28,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.16);border-radius:18px;padding:18px 20px 14px;color:#fff;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.rio-top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:#cfd8e3}
+.rio-vivo{display:inline-flex;align-items:center;gap:8px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#fff}
+.rio-vivo b{width:9px;height:9px;border-radius:50%;background:#ff4d3d;animation:rioLatido 1.6s infinite}
+.rio-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.rio-tabs button{font:inherit;text-align:left;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#dfe7ef;border-radius:12px;padding:6px 12px;cursor:pointer;min-height:44px;line-height:1.25}
+.rio-tabs button b{display:block;font-size:14px;color:#fff}.rio-tabs button small{font-size:11.5px;color:#aebbc9}
+.rio-tabs button[aria-selected=true]{background:rgba(124,196,255,.18);border-color:#7cc4ff}
+.rio-tabs button:focus-visible,.rio-zona:focus-visible{outline:3px solid #f59200;outline-offset:2px}
+.rio-dato{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
+.rio-num{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.rio-num strong{font-size:clamp(46px,7vw,64px);line-height:1;font-weight:900}
+.rio-num span{font-size:18px;font-weight:700;color:#cfe6ff}
+.rio-t{font-style:normal;font-weight:800;font-size:14px;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.12)}
+.rio-t.sube{color:#ffcf7a}.rio-t.baja{color:#9fe0b6}.rio-t.estable{color:#cfd8e3}
+.rio-litros{flex-basis:100%;margin:2px 0 0;font-size:14px;color:#b9c6d4}
+.rio-nivel{margin-left:auto;align-self:center;font-weight:900;text-transform:uppercase;letter-spacing:.06em;font-size:14px;padding:6px 12px;border-radius:999px;background:var(--c);color:#fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 30%,transparent)}
+.rio-medidor{margin-top:30px}
+.rio-barra{position:relative;display:flex;height:42px;border-radius:12px;overflow:visible;gap:3px}
+.rio-zona{font:inherit;border:0;cursor:pointer;background:var(--c);color:#fff;font-weight:800;font-size:13px;opacity:.55;transition:opacity .2s,transform .2s;padding:0 4px;min-width:0}
+.rio-zona:first-child{border-radius:12px 0 0 12px}.rio-zona:last-of-type{border-radius:0 12px 12px 0}
+.rio-zona span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rio-zona.on,.rio-zona:hover{opacity:1;transform:translateY(-2px)}
+.rio-marca{position:absolute;top:-8px;bottom:-8px;left:var(--p);width:4px;margin-left:-2px;background:#fff;border-radius:2px;box-shadow:0 0 12px rgba(255,255,255,.9);pointer-events:none;animation:rioMarca 1.2s cubic-bezier(.16,1,.3,1)}
+.rio-marca b{position:absolute;top:-24px;left:50%;transform:translateX(-50%);background:#fff;color:#0e141c;font-size:12px;font-weight:900;padding:1px 7px;border-radius:6px;white-space:nowrap}
+@keyframes rioMarca{from{left:0}}
+.rio-escala{position:relative;height:16px;font-size:11px;color:#aebbc9;margin-top:4px}
+.rio-escala span{position:absolute;transform:translateX(-50%)}
+.rio-expl{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.07);border-left:4px solid var(--c);font-size:15px;line-height:1.45}
+.rio-expl b{color:var(--c);margin-right:4px}
+.rio-ayuda{margin:6px 0 0;font-size:12px;color:#9fb0c1}
+.rio-graf{margin-top:10px}
+.rio-ver{font:inherit;margin-top:12px;background:none;border:1px solid rgba(255,255,255,.22);color:#dfe7ef;border-radius:999px;padding:8px 14px;cursor:pointer;font-size:13px;font-weight:700;min-height:40px}
+.rio-ver:hover{border-color:#7cc4ff;color:#fff}.rio-ver:focus-visible{outline:3px solid #f59200;outline-offset:2px}
+.rio-graf-tit{font-size:13px;font-weight:800;color:#cfd8e3;text-transform:uppercase;letter-spacing:.06em}
+.rio-graf-tit .rio-tip{text-transform:none;letter-spacing:0;font-weight:600;color:#fff}
+.rio-svg{display:block;width:100%;height:110px;margin-top:6px;touch-action:pan-y;cursor:crosshair}
+.rio-ejes{display:flex;justify-content:space-between;font-size:12px;color:#9fb0c1}
+.rio-pie{margin:10px 0 0;font-size:12px;color:#9fb0c1}.rio-pie a{color:#cfe6ff}
+@media(max-width:600px){.rio-panel{padding:14px 14px 12px;border-radius:14px;margin-top:22px}.rio-zona{font-size:11px}.rio-num strong{font-size:44px}}
+@media(prefers-reduced-motion:reduce){.rio-cinta-mov,.rio-punto,.rio-vivo b,.rio-marca{animation:none!important}.rio-cinta-pista{flex-wrap:wrap;width:auto;justify-content:center}.rio-cinta-mov:nth-child(n+2){display:none}.rio-cinta-mov .rio-cinta-it:nth-child(n+2){display:none}}

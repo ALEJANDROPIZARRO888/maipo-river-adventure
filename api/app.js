@@ -569,6 +569,27 @@ async function caudal({ q, query }) {
   if (NIVELES_NADO.includes(nv)) await avisarRiesgo(q, { fecha: hoy, nivelHoy: { nivel: nv, valor } });
   return { hoy, fuente, web: FUENTE_WEB, umbrales, estacionNivel: est, ajuste, jornada, valorNivel: valor, nivel: nv };
 }
+// Estado público del río para el sitio web (sin sesión): caudal, nivel con los umbrales del admin y si hoy se rema.
+// Habilitado con el río bajo, normal o alto; suspendido con el río crítico o si el admin suspendió la jornada.
+// No expone notas internas ni quién corrigió. No dispara avisos (lo lee cualquier visitante).
+async function rio({ q }) {
+  const hoy = hoyCL();
+  const [fuente, umbrales, ajusteRaw, jornadaRaw] = await Promise.all([caudalActual(q), confGet(q, 'caudal_umbrales'), confGet(q, 'caudal_ajuste'), confGet(q, 'jornada')]);
+  const ajuste = delDia(ajusteRaw, hoy), jornada = delDia(jornadaRaw, hoy);
+  const est = (umbrales && ESTACIONES[umbrales.estacion]) ? umbrales.estacion : 'ingenio';
+  const medido = fuente && fuente.estaciones[est] ? fuente.estaciones[est].caudal : null;
+  const valor = ajuste ? ajuste.valor : medido;
+  const nv = nivel(valor, umbrales);
+  const suspendida = !!(jornada && jornada.suspendida);
+  const estado = suspendida || nv === 'critico' ? 'suspendido' : nv ? 'habilitado' : null;
+  const estaciones = fuente ? Object.fromEntries(Object.entries(fuente.estaciones).map(([k, e]) =>
+    [k, { nombre: e.nombre, donde: e.donde, caudal: e.caudal, tendencia: e.tendencia, medidoEn: e.medidoEn, serie: e.serie }])) : null;
+  return {
+    hoy, estado, motivo: suspendida ? 'jornada' : nv === 'critico' ? 'critico' : null, nivel: nv, valor, ajustado: !!ajuste, estacion: est,
+    umbrales: umbrales ? { bajo: umbrales.bajo ?? null, alto: umbrales.alto, critico: umbrales.critico } : null,
+    estaciones, clima: fuente ? fuente.clima : null, viejo: !!(fuente && fuente.viejo), leidoEn: fuente ? fuente.leidoEn : null, web: FUENTE_WEB
+  };
+}
 const numPos = v => { const n = v === '' || v === null || v === undefined ? null : Number(v); if (n !== null && !(n >= 0 && n < 5000)) throw new Fallo(400, 'Caudal inválido (m³/s).'); return n; };
 async function caudalConfig({ q, yo, b }) {
   soloAdmin(yo);
@@ -763,9 +784,9 @@ async function fichasDrive({ q, yo }) {
   return { ...r, reservasEnviadas: rv.enviadas, ...(await respaldos({ q, yo })) };
 }
 
-const GET = { videos, album, fotos_dia: fotosDia, caudal, instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave, respaldos, exportar };
+const GET = { videos, album, fotos_dia: fotosDia, caudal, rio, instalado, rev, yo: yoInfo, dia, turnos: misTurnos, turno, avisos: avisosDe, equipo, pagos, push_clave: pushClave, respaldos, exportar };
 const POST = { setup, login, registro, recuperar, restablecer, equipo_aprobar: equipoAprobar, asignar, autodistribuir, publicar, responder, checkin, cerrar, leido, equipo_crear: equipoCrear, equipo_editar: equipoEditar, perfil, pagar, push_suscribir: pushSuscribir, push_baja: pushBaja, push_probar: pushProbar, caudal_config: caudalConfig, jornada, respaldo_config: respaldoConfig, respaldo_ahora: respaldoAhora, album_borrar: albumBorrar, album_enviar: albumEnviar, video_guardar: videoGuardar, video_publicar: videoPublicar, video_compra: videoCompra, reserva_qr: reservaQr, fichas_drive: fichasDrive };
-const PUBLICAS = new Set(['instalado', 'setup', 'login', 'registro', 'recuperar', 'restablecer']);
+const PUBLICAS = new Set(['rio', 'instalado', 'setup', 'login', 'registro', 'recuperar', 'restablecer']);
 
 export default async function handler(req, res) {
   if (cors(req, res)) return;
@@ -779,6 +800,7 @@ export default async function handler(req, res) {
     const mapa = esGet ? GET : POST;
     const fn = Object.hasOwn(mapa, accion) ? mapa[accion] : null; // sin esto 'constructor' o 'toString' resolverían a funciones heredadas
     if (!fn) return res.status(400).json({ error: 'acción desconocida' });
+    if (accion === 'rio') res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=600'); // el sitio lo lee en cada visita
     const yo = PUBLICAS.has(accion) ? null : await cuentaDe(req);
     if (!PUBLICAS.has(accion) && !yo) return res.status(401).json({ error: 'sesión no válida' });
     return res.status(200).json(await fn({ q, yo, b, query: req.query || {}, req }));

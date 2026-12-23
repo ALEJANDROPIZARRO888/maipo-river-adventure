@@ -160,7 +160,7 @@ export function fmtFecha(f, lang = 'es') {
   const s = String(f || '').slice(0, 10);
   const d = new Date(s + 'T12:00:00Z');
   if (isNaN(d)) return s;
-  return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'es-CL', {
+  return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : lang === 'it' ? 'it-IT' : 'es-CL', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'
   }).format(d);
 }

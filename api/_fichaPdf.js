@@ -2,7 +2,8 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { LOGO_JPG } from './_logoFicha.js';
 
 // PDF de la ficha de pasajero con el mismo diseño de las plantillas Word de la empresa
-// ("Ficha de inscripción y aceptación del riesgo" en español / "Registration and risk acceptance form" en inglés).
+// ("Ficha de inscripción y aceptación del riesgo" en español / "Registration and risk acceptance form" en inglés)
+// y su traducción al italiano.
 // Hoja carta, una página (si un pasajero escribe mucho, sigue en una segunda). Lo usa el respaldo en Drive y el correo.
 
 const AZUL = rgb(0x1f / 255, 0x4e / 255, 0x79 / 255);
@@ -74,6 +75,30 @@ const TX = {
     interno: 'Staff use:', talla: 'Life jacket size', balsa: 'Raft No.', charla: 'Briefing', saludRev: 'Health checked', apto: 'Fit', verif: 'Checked by:',
     pie: (id, cuando, ip) => `Form No. ${id} · completed and signed electronically on the website on ${cuando} (Chile time)${ip ? ' · IP ' + ip : ''}`,
     firmaEscrita: 'Name typed as signature:', grupo: 'Group or company:', acomp: 'Companions:', reserva: 'Booking by:'
+  },
+  IT: {
+    titulo: 'MODULO DI ISCRIZIONE E ACCETTAZIONE DEL RISCHIO DELL’ATTIVITÀ',
+    sub: 'Maipo River Adventure SpA · Operatore di turismo d’avventura',
+    reg: 'Registro Sernatur n. __________ · maiporiveradventure@gmail.com · www.maiporiveradventure.cl',
+    s1: '1. DATI DELL’ATTIVITÀ', actividad: 'Attività', actividadV: 'Rafting sul fiume Maipo, classe III', fecha: 'Data', guia: 'Guida responsabile', rutGuia: 'Documento guida',
+    inicio: 'Ora di inizio', termino: 'Ora di fine', embarque: 'Imbarco', salidaLlegada: 'Partenza e arrivo', base: 'Base San José de Maipo',
+    recorrido: 'Percorso:', recorridoV: 'discesa guidata dal punto d’imbarco indicato fino a San José de Maipo. Non serve esperienza precedente.',
+    s2: '2. DATI PERSONALI', nombre: 'Nome e cognome', doc: 'Documento o passaporto', nac: 'Nazionalità', fnac: 'Data nascita / Età', tel: 'Telefono', peso: 'Peso (kg)',
+    email: 'Email', idioma: 'Lingua', it: 'Italiano', es: 'Spagnolo', en: 'Inglese', otro: 'Altra', anios: 'anni',
+    s3: '3. CONTATTO DI EMERGENZA (che non partecipi alla discesa)', cNombre: 'Nome', cPar: 'Parentela', cTel: 'Telefono',
+    s4: '4. DICHIARAZIONE DI SALUTE ED ESPERIENZA', si: 'Sì', no: 'No', esp: 'Specificare',
+    salud: { nada: 'Sa nuotare?', experiencia: 'Esperienza di rafting', seguro: 'Ha un’assicurazione?', alergias: 'Allergie', medicamentos: 'Farmaci',
+        cronica: 'Malattia cronica (cuore, asma, epilessia, diabete)', lesion: 'Infortunio o intervento recente', embarazada: 'Gravidanza', dieta: 'Dieta speciale', otros: 'Altro' },
+    s5: '5. DICHIARAZIONE E ACCETTAZIONE DEL RISCHIO',
+    yo: 'Io,', rutPas: 'documento/passaporto n.',
+    decl: 'dichiaro di conoscere e comprendere i rischi che comporta la partecipazione a questa attività (tra cui cadute in acqua, ribaltamento del gommone, ipotermia, urti contro le rocce e lesioni), i quali non possono essere completamente eliminati nemmeno quando il fornitore rispetta gli standard di sicurezza accreditati, la cui finalità è ridurli. Partecipo in modo libero e volontario, dichiaro che le informazioni sulla salute fornite sono veritiere e mi impegno a indossare casco e giubbotto in ogni momento e a rispettare le istruzioni dell’azienda e della guida responsabile. È dovere del fornitore informare sulle condizioni e sui requisiti dell’attività, e dei partecipanti informarsi adeguatamente su di essi.',
+    enRep: 'in rappresentanza del minore', imagen: 'Uso dell’immagine:', autorizo: 'Autorizzo', noAutorizo: 'Non autorizzo', imagenFin: 'l’uso della mia immagine sul sito web e sui social dell’azienda.',
+    datos: 'Dati personali:', datosV: 'Autorizzo l’uso dei miei dati, compresi quelli sulla salute, solo per questa attività e per gestire eventuali emergenze.',
+    menor: 'Minorenne:', menorV: 'compila e firma il padre, la madre o il tutore che lo accompagna.', tutor: 'Nome del tutore:', rut: 'Documento:', parentesco: 'Parentela:',
+    firmaP: 'Firma del partecipante', firmaT: 'Firma del padre, della madre o del tutore (se minorenne)', nomRut: 'Nome e documento:',
+    interno: 'Uso interno:', talla: 'Talla chaleco', balsa: 'Balsa N°', charla: 'Charla', saludRev: 'Salud revisada', apto: 'Apto', verif: 'Verificado por:', // lo llena el equipo: en español
+    pie: (id, cuando, ip) => `Modulo n. ${id} · compilato e firmato elettronicamente sul sito il ${cuando} (ora del Cile)${ip ? ' · IP ' + ip : ''}`,
+    firmaEscrita: 'Nome scritto come firma:', grupo: 'Gruppo o azienda:', acomp: 'Accompagnatori:', reserva: 'Prenotazione di:'
   }
 };
 
@@ -93,7 +118,7 @@ const iso = d => (d instanceof Date ? d.toISOString().slice(0, 10) : d ? String(
 
 // Lleva una ficha de la base (formato nuevo o antiguo) a lo que pinta el PDF.
 export function datosPdf(f, extra = {}) {
-  const lang = f.idioma_ficha === 'EN' ? 'EN' : 'ES';
+  const lang = TX[f.idioma_ficha] ? f.idioma_ficha : 'ES';
   const salud = {};
   const s = (f.salud && typeof f.salud === 'object') ? f.salud : null;
   for (const k of SALUD) salud[k] = s && s[k] ? { v: s[k].v === true ? true : s[k].v === false ? false : null, d: s[k].d || '' } : { v: null, d: '' };
@@ -106,7 +131,7 @@ export function datosPdf(f, extra = {}) {
   if (!contactos.length && f.emergencia_nombre) contactos = [{ nombre: f.emergencia_nombre, parentesco: '', telefono: '' }];
   const apo = f.apoderado && typeof f.apoderado === 'object' ? f.apoderado : null;
   const idi = String(f.idioma || '').toLowerCase();
-  const idioma = /^(es|español|espanol|spanish|castellano)/.test(idi) ? 'es' : /^(en|ingl|english)/.test(idi) ? 'en' : (idi ? 'otro' : '');
+  const idioma = /^(es|español|espanol|spanish|castellano)/.test(idi) ? 'es' : /^(en|ingl|english)/.test(idi) ? 'en' : lang === 'IT' && /^it/.test(idi) ? 'it' : (idi ? 'otro' : '');
   return {
     lang, id: f.id, nombre: f.nombre || '', documento: f.documento || '', nacionalidad: f.nacionalidad || '', nacimiento: iso(f.nacimiento), edad: f.edad,
     telefono: f.telefono || '', correo: f.correo || '', peso: f.peso != null && f.peso !== '' ? String(Number(f.peso)) : '',
@@ -227,7 +252,9 @@ export async function pdfFicha(f, extra = {}) {
   fila(at([L(T.nombre), V(d.nombre), L(T.doc), V(d.documento)]));
   fila(at([L(T.nac), V(d.nacionalidad), L(T.fnac), V(fnac)]));
   fila(at([L(T.tel), V(d.telefono), L(T.peso), V(d.peso)]));
-  const idiomas = d.lang === 'ES'
+  const idiomas = d.lang === 'IT'
+    ? [{ box: d.idioma === 'it' }, ...tk(T.it), { box: d.idioma === 'es' }, ...tk(T.es), { box: d.idioma === 'en' }, ...tk(T.en)]
+    : d.lang === 'ES'
     ? [{ box: d.idioma === 'es' }, ...tk(T.es), { box: d.idioma === 'en' }, ...tk(T.en)]
     : [{ box: d.idioma === 'en' }, ...tk(T.en), { box: d.idioma === 'es' }, ...tk(T.es)];
   fila(at([L(T.email), V(d.correo), L(T.idioma), { tokens: [...idiomas, { box: d.idioma === 'otro' }, ...tk(T.otro), ...tk(d.idiomaOtro, R, TINTA)] }]));

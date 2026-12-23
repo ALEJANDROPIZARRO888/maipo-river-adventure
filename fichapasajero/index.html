@@ -105,6 +105,7 @@
       <div class="seg" role="group" aria-label="Idioma / Language">
         <button type="button" data-lang="ES" aria-pressed="true">ES</button>
         <button type="button" data-lang="EN" aria-pressed="false">EN</button>
+        <button type="button" data-lang="IT" aria-pressed="false">IT</button>
       </div>
       <a class="logo" href="/" aria-label="Maipo River Adventure"><img src="/logo.png" alt=""></a>
     </div>
@@ -240,7 +241,13 @@
 
   // Declaración de salud y experiencia (mismos puntos que la ficha oficial). det: 2 = hay que especificar si es "Sí"; 1 = opcional; 0 = sin detalle.
   var SALUD = [['nada', 0], ['experiencia', 1], ['seguro', 1], ['alergias', 2], ['medicamentos', 2], ['cronica', 2], ['lesion', 2], ['embarazada', 1], ['dieta', 2], ['otros', 2]];
-  var st = { lang: (navigator.language || '').toLowerCase().indexOf('en') === 0 ? 'EN' : 'ES', consent: false, datos: false, imagen: null, idioma: null, embarque: null, salud: {}, sentName: '', info: null, busy: false };
+  // Idioma inicial: el que eligió en la web (mra_lang) o, si no, el del navegador.
+  function idiomaInicial() {
+    var l = null; try { l = localStorage.getItem('mra_lang'); } catch (e) {}
+    l = String(l || navigator.language || '').slice(0, 2).toUpperCase();
+    return l === 'EN' || l === 'IT' ? l : 'ES';
+  }
+  var st = { lang: idiomaInicial(), consent: false, datos: false, imagen: null, idioma: null, embarque: null, salud: {}, sentName: '', info: null, busy: false };
   SALUD.forEach(function (x) { st.salud[x[0]] = null; });
 
   var TX = {
@@ -323,11 +330,51 @@
         contacto: 'Emergency contact missing: name and phone of someone not on the trip.', salud: 'Answer Yes or No on every health item and give details for those marked Yes.', apo: 'Under 18: complete the guardian’s name, ID and relationship.',
         imagen: 'Choose whether you authorise the use of your image.', datos: 'You must consent to the use of your data for this activity.', consent: 'You must accept the risk statement.', dibujo: 'Please draw your signature in the box.', sign: 'Type the full name as signature.',
         net: 'We could not submit the form. Check your connection and try again.', rate: 'Too many submissions in a row. Wait a few minutes and try again.' }
+    },
+    IT: {
+      kicker: 'Maipo River Adventure SpA · Operatore di turismo d’avventura', title: 'Modulo di iscrizione e accettazione del rischio',
+      s1: '1. Dati dell’attività', act: 'Attività', actV: 'Rafting sul fiume Maipo, classe III', fecha: 'Data e ora',
+      emb: 'Punto d’imbarco', embNota: 'Percorso: discesa guidata dal punto d’imbarco indicato fino a San José de Maipo (partenza e arrivo: Base San José de Maipo). Non serve esperienza precedente. Se non conosci il tuo punto d’imbarco, lascialo vuoto: lo indicherà la guida.',
+      salida: 'A quale uscita partecipi?', salidaNota: 'Così la guida ti vede nella sua lista.', hoy: 'Oggi', manana: 'Domani',
+      grupo: 'Vieni in gruppo? Nome del gruppo o dell’azienda (facoltativo)', grupoHint: 'Es.: Panetteria Carlitos', grupoNota: 'Tutti i membri del gruppo devono scrivere lo stesso nome: così cerchiamo di farvi stare sullo stesso gommone, se c’è posto.',
+      acomp: 'Con chi vieni? (facoltativo)', acompHint: 'Es.: Marco Bianchi, Giulia Rossi',
+      s2: '2. Dati personali', name: 'Nome e cognome', id: 'Documento d’identità o passaporto', nat: 'Nazionalità', birth: 'Data di nascita', phone: 'Telefono',
+      peso: 'Peso (kg)', pesoNota: 'Per scegliere il giubbotto e distribuire i gommoni.', emailHint: 'qui ricevi il modulo in PDF e le foto',
+      idioma: 'Lingua', es: 'Spagnolo', en: 'Inglese', otro: 'Altra', otroHint: 'Quale?',
+      s3: '3. Contatto di emergenza (che non partecipi alla discesa)', cN: 'Nome', cP: 'Parentela', cT: 'Telefono',
+      s4: '4. Dichiarazione di salute ed esperienza', saludNota: 'Rispondi Sì o No a ogni punto. La guida lo legge prima di salire sul gommone.', si: 'Sì', no: 'No', esp: 'Specifica', espOpc: 'Specifica (facoltativo)',
+      salud: { nada: 'Sa nuotare?', experiencia: 'Esperienza di rafting', seguro: 'Ha un’assicurazione?', alergias: 'Allergie', medicamentos: 'Farmaci',
+        cronica: 'Malattia cronica (cuore, asma, epilessia, diabete)', lesion: 'Infortunio o intervento recente', embarazada: 'Gravidanza', dieta: 'Dieta speciale', otros: 'Altro' },
+      s5: '5. Dichiarazione e accettazione del rischio',
+      yo: 'Io,', rutPas: 'documento/passaporto n.', enRep: 'in rappresentanza del minore', blancoN: '(il tuo nome)', blancoR: '(il tuo documento o passaporto)',
+      decl: 'dichiaro di conoscere e comprendere i rischi che comporta la partecipazione a questa attività (tra cui cadute in acqua, ribaltamento del gommone, ipotermia, urti contro le rocce e lesioni), i quali non possono essere completamente eliminati nemmeno quando il fornitore rispetta gli standard di sicurezza accreditati, la cui finalità è ridurli. Partecipo in modo libero e volontario, dichiaro che le informazioni sulla salute fornite sono veritiere e mi impegno a indossare casco e giubbotto in ogni momento e a rispettare le istruzioni dell’azienda e della guida responsabile. È dovere del fornitore informare sulle condizioni e sui requisiti dell’attività, e dei partecipanti informarsi adeguatamente su di essi.',
+      imagen: 'Uso dell’immagine', imgSi: 'Autorizzo', imgNo: 'Non autorizzo', imagenNota: 'l’uso della mia immagine sul sito web e sui social dell’azienda.',
+      datosT: 'Dati personali:', datos: 'Autorizzo l’uso dei miei dati, compresi quelli sulla salute, solo per questa attività e per gestire eventuali emergenze.',
+      consentCheck: 'Ho letto la dichiarazione e accetto i rischi dell’attività.',
+      guardian: 'Minorenne: compila e firma il padre, la madre o il tutore che lo accompagna', apoNom: 'Nome del tutore', apoRut: 'Documento d’identità', apoPar: 'Parentela', apoParHint: 'Madre, padre…',
+      apoNote: 'Il tutore firma più in basso con il proprio nome, in rappresentanza del minore.',
+      firmaP: 'Firma del partecipante', firmaT: 'Firma del padre, della madre o del tutore',
+      sign: 'Scrivi il tuo nome e cognome come firma elettronica', signT: 'Nome e cognome del tutore come firma elettronica', signHint: 'Nome e cognome, come sul documento',
+      dibujo: 'Firma qui con il dito, la penna o il mouse', padVacio: 'Disegna la tua firma nel riquadro.', padOk: 'Firma disegnata ✓', borrar: 'Cancella',
+      submit: 'Invia modulo', sending: 'Invio in corso…', pdfNota: 'Quando invii, il modulo firmato viene salvato in PDF e ne ricevi una copia via email.',
+      sentTitle: 'Tutto pronto, ci vediamo sul fiume!', next: 'Cosa succede ora', another: 'Registra un’altra persona',
+      ageNone: 'Serve per il giubbotto e il briefing di sicurezza',
+      years: function (n) { return n + ' anni'; }, yearsMinor: function (n) { return n + ' anni · completa i dati del tutore al punto 5'; },
+      signOk: 'Firma valida · registrata con data, ora e IP', signBad: 'Scrivi nome e cognome, come sul documento',
+      sentBody: function (n) { return (n ? n + ', il tuo modulo' : 'Il tuo modulo') + ' è stato salvato e la guida può già vedere i tuoi dati. Ti abbiamo inviato via email il modulo firmato in PDF.'; },
+      steps: ['Arriva alla base 20 minuti prima.', 'Porta costume da bagno, asciugamano e un cambio asciutto. Casco, giubbotto e muta li mettiamo noi.', 'La guida terrà il briefing di sicurezza prima di salire sul gommone.'],
+      foot: 'Dopo la discesa ti inviamo via email le foto della giornata, in omaggio. Se vuoi il video della discesa, la guida ti darà il link.',
+      anotherG: function (g) { return 'Registra un’altra persona di ' + g; }, share: 'Copia il link per il tuo gruppo', shared: 'Link copiato: condividilo con il tuo gruppo. Contiene già il nome del gruppo.',
+      lineDefault: 'Rafting sul fiume Maipo',
+      e: { name: 'Scrivi il tuo nome e cognome.', rut: 'Manca il documento o passaporto.', nat: 'Manca la nazionalità.', birth: 'Controlla la data di nascita.', tel: 'Manca il telefono.', peso: 'Scrivi il tuo peso in chili.', mail: 'Controlla la tua email: lì ricevi il modulo.', idioma: 'Scegli la lingua.',
+        contacto: 'Manca il contatto di emergenza: nome e telefono di qualcuno che non partecipi alla discesa.', salud: 'Rispondi Sì o No a tutti i punti sulla salute e specifica quelli in cui hai segnato Sì.', apo: 'Per i minori di 18 anni, completa nome, documento e parentela del tutore.',
+        imagen: 'Indica se autorizzi o no l’uso della tua immagine.', datos: 'Devi autorizzare l’uso dei tuoi dati per questa attività.', consent: 'Devi accettare la dichiarazione di rischio.', dibujo: 'Manca la tua firma disegnata nel riquadro.', sign: 'Scrivi nome e cognome come firma.',
+        net: 'Non siamo riusciti a inviare il modulo. Controlla la connessione e riprova.', rate: 'Troppi invii di seguito. Aspetta qualche minuto e riprova.' }
     }
   };
 
-  var MONTHS = { ES: ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'], EN: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'] };
-  var DAYS = { ES: ['dom','lun','mar','mié','jue','vie','sáb'], EN: ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'] };
+  var MONTHS = { ES: ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'], EN: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], IT: ['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'] };
+  var DAYS = { ES: ['dom','lun','mar','mié','jue','vie','sáb'], EN: ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], IT: ['dom','lun','mar','mer','gio','ven','sab'] };
   function fdate(f, l) {
     var p = String(f).slice(0, 10).split('-').map(Number);
     var d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
@@ -520,7 +567,7 @@
     var c1 = $('c1n').value.trim(), c1p = $('c1p').value.trim(), c1t = $('c1t').value.trim();
     var contactos = [{ nombre: c1, parentesco: c1p, telefono: c1t }];
     if ($('c2n').value.trim() || $('c2t').value.trim()) contactos.push({ nombre: $('c2n').value.trim(), parentesco: $('c2p').value.trim(), telefono: $('c2t').value.trim() });
-    var idioma = st.lang === 'EN' ? 'Inglés' : 'Español'; // el idioma es el que eligió arriba (ES / EN)
+    var idioma = { ES: 'Español', EN: 'Inglés', IT: 'Italiano' }[st.lang]; // el idioma es el que eligió arriba (ES / EN / IT)
     var texto = declaracion(T) + '\n' + T.imagen + ': ' + (st.imagen ? T.imgSi : T.imgNo) + ' ' + T.imagenNota + '\n' + T.datosT + ' ' + T.datos;
 
     st.busy = true; $('msg').textContent = ''; render();

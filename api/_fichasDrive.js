@@ -50,7 +50,7 @@ export function nacionalidad(n) {
     'estados unidos': 'Estados Unidos', usa: 'Estados Unidos', us: 'Estados Unidos', eeuu: 'Estados Unidos', 'united states': 'Estados Unidos', estadounidense: 'Estados Unidos', american: 'Estados Unidos',
     mexico: 'México', mexicana: 'México', mexicano: 'México', espana: 'España', spain: 'España', espanola: 'España', espanol: 'España', francia: 'Francia', france: 'Francia', alemania: 'Alemania', germany: 'Alemania',
     uruguay: 'Uruguay', uruguaya: 'Uruguay', uruguayo: 'Uruguay', bolivia: 'Bolivia', boliviana: 'Bolivia', boliviano: 'Bolivia', ecuador: 'Ecuador', ecuatoriana: 'Ecuador', ecuatoriano: 'Ecuador',
-    paraguay: 'Paraguay', uk: 'Reino Unido', 'reino unido': 'Reino Unido', england: 'Reino Unido', canada: 'Canadá', australia: 'Australia' };
+    italia: 'Italia', italy: 'Italia', italiana: 'Italia', italiano: 'Italia', paraguay: 'Paraguay', uk: 'Reino Unido', 'reino unido': 'Reino Unido', england: 'Reino Unido', canada: 'Canadá', australia: 'Australia' };
   return M[k] || t.charAt(0).toUpperCase() + t.slice(1);
 }
 

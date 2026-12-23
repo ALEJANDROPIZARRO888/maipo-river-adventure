@@ -11,7 +11,7 @@ const clip = (v, n) => String(v ?? '').trim().slice(0, n);
 const palabras = t => t.trim().split(/\s+/).filter(Boolean).length;
 const SALUD_DET = ['alergias', 'medicamentos', 'cronica', 'lesion', 'dieta', 'otros']; // con "Sí" hay que especificar
 const SALUD_ES = { alergias: 'Alergias', medicamentos: 'Medicamentos', cronica: 'Enfermedad crónica', lesion: 'Lesión u operación reciente', embarazada: 'Embarazada', dieta: 'Régimen alimenticio especial', otros: 'Otros' };
-const ahora = () => new Date().toLocaleString('es-CL', { timeZone: 'America/Santiago', dateStyle: 'long', timeStyle: 'short' });
+const ahora = (loc = 'es-CL') => new Date().toLocaleString(loc, { timeZone: 'America/Santiago', dateStyle: 'long', timeStyle: 'short' });
 
 function edadDe(nac) {
   const n = new Date(nac + 'T00:00:00Z');
@@ -115,8 +115,8 @@ export default async function handler(req, res) {
       if (!r) return res.status(404).json({ error: 'reserva no encontrada' });
     }
 
-    const lang = b.idiomaFicha === 'EN' ? 'EN' : 'ES';
-    const es = lang === 'ES';
+    const lang = ['EN', 'IT'].includes(b.idiomaFicha) ? b.idiomaFicha : 'ES';
+    const es = lang === 'ES', it = lang === 'IT';
     const nombre = clip(b.nombre, 120);
     const documento = clip(b.rut ?? b.documento, 40);
     const telefono = clip(b.telefono, 40);
@@ -215,7 +215,7 @@ export default async function handler(req, res) {
     let adjuntos;
     try {
       const ff = await fichaCompletaPdf(q, nueva.id);
-      if (ff) adjuntos = [{ filename: `${es ? 'Ficha' : 'Form'} ${nueva.id} - ${nombre.replace(/[\\/:*?"<>|#%]+/g, ' ')}.pdf`, content: await pdfDeFicha(q, ff), contentType: 'application/pdf' }];
+      if (ff) adjuntos = [{ filename: `${es ? 'Ficha' : it ? 'Modulo' : 'Form'} ${nueva.id} - ${nombre.replace(/[\\/:*?"<>|#%]+/g, ' ')}.pdf`, content: await pdfDeFicha(q, ff), contentType: 'application/pdf' }];
     } catch (e) { console.error('pdf ficha', e && e.message); }
 
     // ---- Correos automáticos (no bloquean la respuesta si fallan)
@@ -223,12 +223,22 @@ export default async function handler(req, res) {
     const admin = process.env.ADMIN_EMAIL || 'maiporiveradventure@gmail.com';
     const primer = esc(nombre.split(/\s+/)[0]);
     const cuando = r
-      ? `${fmtFecha(r.fecha, es ? 'es' : 'en')} · ${esc(r.horario)}${es ? ' hrs' : ''}`
-      : (salida ? esc(salida) : (es ? 'salida por confirmar' : 'departure to be confirmed'));
+      ? `${fmtFecha(r.fecha, lang.toLowerCase())} · ${esc(r.horario)}${es ? ' hrs' : ''}`
+      : (salida ? esc(salida) : (es ? 'salida por confirmar' : it ? 'uscita da confermare' : 'departure to be confirmed'));
     const tramoH = tramo ? ` · ${esc(tramo)}` : '';
     const li = arr => '<ul style="margin:6px 0 12px;padding-left:20px">' + arr.map(x => '<li>' + x + '</li>').join('') + '</ul>';
 
-    const paraPasajero = es
+    const paraPasajero = it
+      ? `<h2 style="margin:8px 0">Ciao ${primer}, il tuo modulo è pronto</h2>
+         <p>La tua registrazione è stata salvata per: <b>${cuando}</b>${tramoH}.</p>
+         <p style="margin:12px 0 0"><b>Cosa ricordare</b></p>
+         ${li(['Arriva 20 minuti prima alla nostra base a San Alfonso.', 'Porta costume da bagno, asciugamano e un cambio asciutto.', 'Casco, giubbotto e muta li mettiamo noi.', 'La guida terrà il briefing di sicurezza prima di salire sul gommone.'])}
+         <p style="font-size:13px;color:#5b6167">Dopo la discesa ti inviamo via email le foto della giornata, in omaggio.</p>
+         <hr style="border:0;border-top:1px solid #c9ccd0;margin:18px 0">
+         <p style="margin:0 0 6px"><b>Consenso di sicurezza</b>: accettato e firmato elettronicamente da <b>${esc(firma)}</b> il ${esc(ahora('it-IT'))} (ora del Cile).</p>
+         ${consentTexto ? `<div style="font-size:12px;line-height:1.5;color:#5b6167;border:1px solid #c9ccd0;padding:10px">${esc(consentTexto)}</div>` : ''}
+         <p style="font-size:13px;color:#5b6167">In allegato trovi il modulo firmato in PDF; ne conserviamo una copia. Se devi cambiare qualcosa, scrivici su WhatsApp: <a href="https://wa.me/56976437931">+56 9 7643 7931</a></p>`
+      : es
       ? `<h2 style="margin:8px 0">Hola ${primer}, tu ficha está lista</h2>
          <p>Tu registro quedó guardado para: <b>${cuando}</b>${tramoH}.</p>
          <p style="margin:12px 0 0"><b>Qué recordar</b></p>
@@ -268,7 +278,7 @@ export default async function handler(req, res) {
       sendMail({
         to: correo,
         replyTo: admin,
-        subject: es ? 'Tu ficha está lista — Maipo River Adventure' : 'Your registration is confirmed — Maipo River Adventure',
+        subject: es ? 'Tu ficha está lista — Maipo River Adventure' : it ? 'Il tuo modulo è pronto — Maipo River Adventure' : 'Your registration is confirmed — Maipo River Adventure',
         html: emailShell(paraPasajero),
         attachments: adjuntos
       }),

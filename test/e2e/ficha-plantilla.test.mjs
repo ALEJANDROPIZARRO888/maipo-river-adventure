@@ -75,6 +75,16 @@ const vieja = await call(ficha, { method: 'POST', body: { nombre: 'Juan Pérez R
 assert.equal(vieja.status, 201, 'el formato anterior (página en caché) se sigue aceptando');
 ok('menor con tutor y parentesco; el formato anterior de ficha sigue funcionando');
 
+// ---- Italiano
+r = await call(ficha, { method: 'POST', body: { ...base, nombre: 'Giulia Rossi', firma: 'Giulia Rossi', idioma: 'Italiano', idiomaFicha: 'IT' } });
+assert.equal(r.status, 201);
+const [fi] = await q`select * from fichas order by id desc limit 1`;
+assert.equal(fi.idioma_ficha, 'IT');
+assert.deepEqual([P.datosPdf(fi).lang, P.datosPdf(fi).idioma], ['IT', 'it']);
+assert.equal(P.datosPdf({ ...fi, idioma_ficha: 'XX' }).lang, 'ES', 'un idioma desconocido cae en español');
+assert.equal(D.idioma('Italiano'), 'Italiano');
+ok('ficha en italiano: se guarda como IT y su PDF sale en italiano');
+
 // ---- PDF con el diseño de la plantilla
 const lee = async buf => { const d = await PDFDocument.load(buf); return d.getPageCount(); };
 const todas = await q`select f.*, null as titular from fichas f order by id`;

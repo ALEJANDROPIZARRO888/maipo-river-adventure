@@ -123,16 +123,19 @@ export default async function handler(req, res) {
         subject: 'Reserva confirmada / Booking confirmed / Prenotazione confermata — Maipo River Adventure',
         html: emailShell(`<h2 style="margin:8px 0">Hola ${nombreH}, tu reserva está confirmada</h2>
           ${resEs}
+          <p>Llega 20 minutos antes a nuestra base: ${baseH}.</p>
           <p>Para agilizar el día, <b>cada pasajero</b> debe completar su ficha de seguridad:</p>
           ${btn(fichaUrl, 'Completar ficha de seguridad')}
           <hr style="border:0;border-top:1px solid #c9ccd0;margin:20px 0">
           <h2 style="margin:8px 0">Hi ${nombreH}, your booking is confirmed</h2>
           ${resEn}
+          <p>Arrive 20 minutes early at our base: ${baseH}.</p>
           <p>To speed things up on the day, <b>every passenger</b> must fill in the safety form:</p>
           ${btn(fichaUrl, 'Fill in the safety form')}
           <hr style="border:0;border-top:1px solid #c9ccd0;margin:20px 0">
           <h2 style="margin:8px 0">Ciao ${nombreH}, la tua prenotazione è confermata</h2>
           ${resIt}
+          <p>Arriva 20 minuti prima alla nostra base: ${baseH}.</p>
           <p>Per fare più in fretta il giorno della discesa, <b>ogni passeggero</b> deve compilare il modulo di sicurezza:</p>
           ${btn(fichaUrl, 'Compila il modulo di sicurezza')}
           <p style="font-size:13px;color:#5b6167">WhatsApp: <a href="https://wa.me/56976437931">+56 9 7643 7931</a></p>`)

@@ -167,7 +167,7 @@ export function fmtFecha(f, lang = 'es') {
 
 export const clp = n => '$' + Number(n || 0).toLocaleString('es-CL');
 
-// Base donde llegan los pasajeros. Si cambia, se corrige aquí (correos), en _fichaPdf.js y en fichapasajero/index.html.
+// Base donde llegan los pasajeros. Si cambia, se corrige aquí (correos), en _fichaPdf.js, en fichapasajero/index.html y en index.html (#ubicacion).
 export const BASE = 'Camping Las Paulonias, San José de Maipo';
 export const BASE_MAPA = 'https://maps.google.com/maps?cid=10640842863852134171';
 export const baseH = `<a href="${BASE_MAPA}">${BASE}</a>`;

@@ -104,7 +104,8 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var
 .intro-txt{max-width:640px;margin:0 auto;color:var(--gris)}
 .banner-idiomas{display:inline-flex;align-items:center;gap:14px;margin:22px auto 0;padding:10px 20px;background:#fff;border-radius:999px;box-shadow:0 10px 26px -14px rgba(0,0,0,.45);font-size:15.5px;line-height:1.35;text-align:left}
 .banner-idiomas p{margin:0}.banner-idiomas b{color:var(--azul)}
-.banderas{display:flex;gap:7px;flex:none}.bandera{width:33px;height:22px;border-radius:4px;box-shadow:0 0 0 1px rgba(0,0,0,.14)}
+.banderas{display:flex;gap:7px;flex:none}.bandera{width:48px;height:32px;margin:6px 0;border-radius:4px;box-shadow:0 0 0 1px rgba(0,0,0,.14)}
+.banderas.vivas{gap:12px}.bandera-viva{display:block;width:51px;height:52px;padding-bottom:8px;border-left:3px solid #8a8f98;border-radius:3px 0 0 0;filter:drop-shadow(0 0 .6px rgba(0,0,0,.55))}
 @media(max-width:600px){.banner-idiomas{flex-direction:column;gap:9px;border-radius:18px;padding:14px 18px;text-align:center}.banner-idiomas b{display:block}}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:44px}
 .stats div{background:#fff;border-radius:var(--radio);padding:20px 12px;box-shadow:0 10px 30px -18px rgba(11,63,115,.45)}

@@ -90,3 +90,47 @@
   armar();
   if (quieto && svg) svg.querySelectorAll('.corriente').forEach(function (c) { c.style.animation = 'none'; });
 })();
+
+/* Banderas flameando en el banner de idiomas. Cada SVG se dibuja en un canvas por columnas desplazadas con una onda
+   que crece al alejarse del asta. Solo corre mientras el banner está a la vista; sin JS o con "reducir movimiento"
+   quedan las banderas quietas. */
+(function () {
+  var caja = document.querySelector('.banderas');
+  if (!caja || !window.IntersectionObserver || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  var W = 48, H = 32, M = 6, k = Math.min(3, Math.max(2, window.devicePixelRatio || 1)), telas = [], visible = false, cuadro = 0, antes = 0;
+
+  function dibujar(b, t) {
+    var g = b.g, cw = W * k, ch = H * k;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, b.c.width, b.c.height);
+    for (var x = 0; x < cw; x++) {
+      var u = x / cw, fase = u * 7.2 - t * 0.0052 + b.f, amp = M * 0.75 * k * Math.pow(u, 0.7);
+      var y = M * k + Math.sin(fase) * amp;
+      g.drawImage(b.img, x, 0, 1, ch, x, y, 1, ch);
+      var luz = Math.cos(fase) * 0.26 * Math.min(1, u * 3); // pliegues: sombra y brillo
+      g.fillStyle = luz > 0 ? 'rgba(0,0,0,' + luz.toFixed(3) + ')' : 'rgba(255,255,255,' + (-luz).toFixed(3) + ')';
+      g.fillRect(x, y, 1, ch);
+    }
+  }
+  function paso(t) {
+    cuadro = 0; if (!visible) return;
+    if (t - antes > 30) { antes = t; telas.forEach(function (b) { dibujar(b, t); }); }
+    cuadro = requestAnimationFrame(paso);
+  }
+  function mover() { if (visible && !cuadro) cuadro = requestAnimationFrame(paso); }
+
+  Array.prototype.forEach.call(caja.querySelectorAll('.bandera'), function (svg, i) {
+    var copia = svg.cloneNode(true), im = new Image();
+    copia.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); copia.removeAttribute('class');
+    copia.setAttribute('width', W * k); copia.setAttribute('height', H * k); copia.setAttribute('preserveAspectRatio', 'none');
+    im.onload = function () {
+      var c = document.createElement('canvas'), base = document.createElement('canvas');
+      base.width = Math.round(W * k); base.height = Math.round(H * k); base.getContext('2d').drawImage(im, 0, 0, base.width, base.height);
+      c.width = Math.round(W * k); c.height = Math.round((H + 2 * M) * k);
+      c.className = 'bandera-viva'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', svg.getAttribute('aria-label'));
+      var b = { c: c, g: c.getContext('2d'), img: base, f: i * 1.3 };
+      dibujar(b, 0); svg.parentNode.replaceChild(c, svg); caja.classList.add('vivas'); telas.push(b); mover();
+    };
+    im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copia));
+  });
+  new IntersectionObserver(function (es) { visible = es[es.length - 1].isIntersecting; mover(); }).observe(caja);
+})();

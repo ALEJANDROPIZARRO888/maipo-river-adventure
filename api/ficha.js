@@ -2,7 +2,7 @@ import { waitUntil } from '@vercel/functions';
 import { enviarFichasDrive, fichaCompletaPdf, pdfDeFicha } from './_fichasDrive.js';
 import { SALUD } from './_fichaPdf.js';
 import { reservaCambio } from './_reservasDrive.js';
-import { db, ensureSchema, cors, body, clientIp, sendMail, esc, fmtFecha, emailShell } from './_lib.js';
+import { db, ensureSchema, cors, body, clientIp, sendMail, esc, fmtFecha, emailShell, baseH } from './_lib.js';
 import { ensureBajadas } from './_bajadas.js';
 import { puede } from './_auth.js';
 
@@ -232,7 +232,7 @@ export default async function handler(req, res) {
       ? `<h2 style="margin:8px 0">Ciao ${primer}, il tuo modulo è pronto</h2>
          <p>La tua registrazione è stata salvata per: <b>${cuando}</b>${tramoH}.</p>
          <p style="margin:12px 0 0"><b>Cosa ricordare</b></p>
-         ${li(['Arriva 20 minuti prima alla nostra base a San Alfonso.', 'Porta costume da bagno, asciugamano e un cambio asciutto.', 'Casco, giubbotto e muta li mettiamo noi.', 'La guida terrà il briefing di sicurezza prima di salire sul gommone.'])}
+         ${li([`Arriva 20 minuti prima alla nostra base: ${baseH}.`, 'Porta costume da bagno, asciugamano e un cambio asciutto.', 'Casco, giubbotto e muta li mettiamo noi.', 'La guida terrà il briefing di sicurezza prima di salire sul gommone.'])}
          <p style="font-size:13px;color:#5b6167">Dopo la discesa ti inviamo via email le foto della giornata, in omaggio.</p>
          <hr style="border:0;border-top:1px solid #c9ccd0;margin:18px 0">
          <p style="margin:0 0 6px"><b>Consenso di sicurezza</b>: accettato e firmato elettronicamente da <b>${esc(firma)}</b> il ${esc(ahora('it-IT'))} (ora del Cile).</p>
@@ -242,7 +242,7 @@ export default async function handler(req, res) {
       ? `<h2 style="margin:8px 0">Hola ${primer}, tu ficha está lista</h2>
          <p>Tu registro quedó guardado para: <b>${cuando}</b>${tramoH}.</p>
          <p style="margin:12px 0 0"><b>Qué recordar</b></p>
-         ${li(['Llega 20 minutos antes a nuestra base en San Alfonso.', 'Trae traje de baño, toalla y una muda seca.', 'El casco, el chaleco y el traje los ponemos nosotros.', 'Tu guía dará la charla de seguridad antes de subir a la balsa.'])}
+         ${li([`Llega 20 minutos antes a nuestra base: ${baseH}.`, 'Trae traje de baño, toalla y una muda seca.', 'El casco, el chaleco y el traje los ponemos nosotros.', 'Tu guía dará la charla de seguridad antes de subir a la balsa.'])}
          <p style="font-size:13px;color:#5b6167">Después de la bajada te enviamos las fotos del día por correo, de regalo.</p>
          <hr style="border:0;border-top:1px solid #c9ccd0;margin:18px 0">
          <p style="margin:0 0 6px"><b>Consentimiento de seguridad</b>: aceptado y firmado electrónicamente por <b>${esc(firma)}</b> el ${esc(ahora())}.</p>
@@ -251,7 +251,7 @@ export default async function handler(req, res) {
       : `<h2 style="margin:8px 0">Hi ${primer}, your form is ready</h2>
          <p>Your registration is saved for: <b>${cuando}</b>${tramoH}.</p>
          <p style="margin:12px 0 0"><b>What to remember</b></p>
-         ${li(['Arrive 20 minutes early at our base in San Alfonso.', 'Bring swimwear, a towel and dry clothes.', 'Helmet, vest and wetsuit are on us.', 'Your guide gives the safety briefing before you board.'])}
+         ${li([`Arrive 20 minutes early at our base: ${baseH}.`, 'Bring swimwear, a towel and dry clothes.', 'Helmet, vest and wetsuit are on us.', 'Your guide gives the safety briefing before you board.'])}
          <p style="font-size:13px;color:#5b6167">After the descent we email you the day's photos as a gift.</p>
          <hr style="border:0;border-top:1px solid #c9ccd0;margin:18px 0">
          <p style="margin:0 0 6px"><b>Safety consent</b>: accepted and signed electronically by <b>${esc(firma)}</b> on ${esc(ahora())} (Chile time).</p>

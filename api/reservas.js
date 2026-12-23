@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { db, ensureSchema, cors, body, sendMail, planInfo, horaSalida, esc, fmtFecha, clp, emailShell, syncCupos } from './_lib.js';
+import { db, ensureSchema, cors, body, sendMail, planInfo, horaSalida, esc, fmtFecha, baseH, clp, emailShell, syncCupos } from './_lib.js';
 import { puede } from './_auth.js';
 import { reservaCambio } from './_reservasDrive.js';
 
@@ -45,16 +45,21 @@ export default async function handler(req, res) {
         const r = await Promise.allSettled([sendMail({
           to: antes.correo,
           replyTo: admin,
-          subject: 'Reserva confirmada / Booking confirmed — Maipo River Adventure',
+          subject: 'Reserva confirmada / Booking confirmed / Prenotazione confermata — Maipo River Adventure',
           html: emailShell(`<h2 style="margin:8px 0">Hola ${n}, tu reserva está confirmada</h2>
             <p style="margin:14px 0 4px"><b>${fmtFecha(antes.fecha, 'es')}</b> · ${esc(antes.horario)} hrs<br>${antes.personas} ${antes.personas === 1 ? 'persona' : 'personas'}</p>
-            <p>Llega 20 minutos antes a nuestra base en San Alfonso. Para agilizar el día, <b>cada pasajero</b> debe completar su ficha de seguridad:</p>
+            <p>Llega 20 minutos antes a nuestra base: ${baseH}. Para agilizar el día, <b>cada pasajero</b> debe completar su ficha de seguridad:</p>
             ${btn(fichaUrl, 'Completar ficha de seguridad')}
             <hr style="border:0;border-top:1px solid #c9ccd0;margin:20px 0">
             <h2 style="margin:8px 0">Hi ${n}, your booking is confirmed</h2>
             <p style="margin:14px 0 4px"><b>${fmtFecha(antes.fecha, 'en')}</b> · ${esc(antes.horario)}<br>${antes.personas} ${antes.personas === 1 ? 'person' : 'people'}</p>
-            <p>Arrive 20 minutes early at our base in San Alfonso. To speed things up, <b>every passenger</b> must fill in the safety form:</p>
+            <p>Arrive 20 minutes early at our base: ${baseH}. To speed things up, <b>every passenger</b> must fill in the safety form:</p>
             ${btn(fichaUrl, 'Fill in the safety form')}
+            <hr style="border:0;border-top:1px solid #c9ccd0;margin:20px 0">
+            <h2 style="margin:8px 0">Ciao ${n}, la tua prenotazione è confermata</h2>
+            <p style="margin:14px 0 4px"><b>${fmtFecha(antes.fecha, 'it')}</b> · ${esc(antes.horario)}<br>${antes.personas} ${antes.personas === 1 ? 'persona' : 'persone'}</p>
+            <p>Arriva 20 minuti prima alla nostra base: ${baseH}. Per fare più in fretta, <b>ogni passeggero</b> deve compilare il modulo di sicurezza:</p>
+            ${btn(fichaUrl, 'Compila il modulo di sicurezza')}
             <p style="font-size:13px;color:#5b6167">WhatsApp: <a href="https://wa.me/56976437931">+56 9 7643 7931</a></p>`)
         })]);
         correoEnviado = r[0].status === 'fulfilled';
@@ -97,6 +102,7 @@ export default async function handler(req, res) {
       const planH = esc(plan), nombreH = esc(nombre);
       const resEs = `<p style="margin:14px 0 4px"><b>${fmtFecha(fecha, 'es')}</b> · ${esc(hora)} hrs<br>${personas} ${personas === 1 ? 'persona' : 'personas'} · ${planH}</p>`;
       const resEn = `<p style="margin:14px 0 4px"><b>${fmtFecha(fecha, 'en')}</b> · ${esc(hora)}<br>${personas} ${personas === 1 ? 'person' : 'people'} · ${planH}</p>`;
+      const resIt = `<p style="margin:14px 0 4px"><b>${fmtFecha(fecha, 'it')}</b> · ${esc(hora)}<br>${personas} ${personas === 1 ? 'persona' : 'persone'} · ${planH}</p>`;
       const admin = process.env.ADMIN_EMAIL || 'maiporiveradventure@gmail.com';
       const envios = [
         sendMail({
@@ -114,7 +120,7 @@ export default async function handler(req, res) {
       if (correoOk) envios.push(sendMail({
         to: correo,
         replyTo: admin,
-        subject: 'Reserva confirmada / Booking confirmed — Maipo River Adventure',
+        subject: 'Reserva confirmada / Booking confirmed / Prenotazione confermata — Maipo River Adventure',
         html: emailShell(`<h2 style="margin:8px 0">Hola ${nombreH}, tu reserva está confirmada</h2>
           ${resEs}
           <p>Para agilizar el día, <b>cada pasajero</b> debe completar su ficha de seguridad:</p>
@@ -124,6 +130,11 @@ export default async function handler(req, res) {
           ${resEn}
           <p>To speed things up on the day, <b>every passenger</b> must fill in the safety form:</p>
           ${btn(fichaUrl, 'Fill in the safety form')}
+          <hr style="border:0;border-top:1px solid #c9ccd0;margin:20px 0">
+          <h2 style="margin:8px 0">Ciao ${nombreH}, la tua prenotazione è confermata</h2>
+          ${resIt}
+          <p>Per fare più in fretta il giorno della discesa, <b>ogni passeggero</b> deve compilare il modulo di sicurezza:</p>
+          ${btn(fichaUrl, 'Compila il modulo di sicurezza')}
           <p style="font-size:13px;color:#5b6167">WhatsApp: <a href="https://wa.me/56976437931">+56 9 7643 7931</a></p>`)
       }));
       await Promise.allSettled(envios);
@@ -180,6 +191,7 @@ export default async function handler(req, res) {
     const nombreH = esc(nombre), planH = esc(plan);
     const resumenEs = `<p style="margin:14px 0 4px"><b>${fmtFecha(fecha, 'es')}</b> · ${esc(hora)} hrs<br>${personas} ${personas === 1 ? 'persona' : 'personas'} · ${planH}</p>`;
     const resumenEn = `<p style="margin:14px 0 4px"><b>${fmtFecha(fecha, 'en')}</b> · ${esc(hora)}<br>${personas} ${personas === 1 ? 'person' : 'people'} · ${planH}</p>`;
+    const resumenIt = `<p style="margin:14px 0 4px"><b>${fmtFecha(fecha, 'it')}</b> · ${esc(hora)}<br>${personas} ${personas === 1 ? 'persona' : 'persone'} · ${planH}</p>`;
     const btn = (href, txt) => `<p style="margin:16px 0"><a href="${href}" style="background:#5980a6;color:#fff;text-decoration:none;padding:12px 18px;display:inline-block;font-weight:700">${txt}</a></p>`;
 
     await Promise.allSettled([
@@ -200,7 +212,7 @@ export default async function handler(req, res) {
       sendMail({
         to: correo,
         replyTo: process.env.ADMIN_EMAIL || 'maiporiveradventure@gmail.com',
-        subject: 'Recibimos tu reserva / We received your booking — Maipo River Adventure',
+        subject: 'Recibimos tu reserva / We received your booking / Abbiamo ricevuto la tua prenotazione — Maipo River Adventure',
         html: emailShell(`<h2 style="margin:8px 0">Hola ${nombreH}, recibimos tu solicitud</h2>
           ${resumenEs}
           <p>Te confirmaremos por WhatsApp. Para agilizar el día, <b>cada pasajero</b> debe completar su ficha de seguridad:</p>
@@ -210,6 +222,11 @@ export default async function handler(req, res) {
           ${resumenEn}
           <p>We will confirm via WhatsApp. To speed things up on the day, <b>every passenger</b> must fill in the safety form:</p>
           ${btn(fichaUrl, 'Fill in the safety form')}
+          <hr style="border:0;border-top:1px solid #c9ccd0;margin:20px 0">
+          <h2 style="margin:8px 0">Ciao ${nombreH}, abbiamo ricevuto la tua richiesta</h2>
+          ${resumenIt}
+          <p>Ti confermeremo via WhatsApp. Per fare più in fretta il giorno della discesa, <b>ogni passeggero</b> deve compilare il modulo di sicurezza:</p>
+          ${btn(fichaUrl, 'Compila il modulo di sicurezza')}
           <p style="font-size:13px;color:#5b6167">WhatsApp: <a href="https://wa.me/56976437931">+56 9 7643 7931</a></p>`)
       })
     ]);

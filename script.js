@@ -4,11 +4,21 @@
   var page = document.getElementById('page');
   var header = document.querySelector('header[data-active]');
 
-  // ---------- Idioma (ES/EN) ----------
+  // ---------- Idioma (ES/EN/IT) ----------
+  var IDIOMAS = { es: 'Español', en: 'Inglés', it: 'Italiano' };
+  function lang() { var l = page && page.dataset.lang; return IDIOMAS[l] ? l : 'es'; }
+  function tx(es, en, it) { return { es: es, en: en, it: it }[lang()]; }
+  function b3(es, en, it) { return '<span class="lang-es">' + es + '</span><span class="lang-en">' + en + '</span><span class="lang-it">' + it + '</span>'; }
+  var alCambiarIdioma = [];
   function setLang(l) {
     if (page) page.dataset.lang = l;
     document.documentElement.lang = l;
     try { window.localStorage.setItem('mra_lang', l); } catch (e) {}
+    document.querySelectorAll('[data-ph-en]').forEach(function (el) {
+      if (!el.dataset.phEs) el.dataset.phEs = el.placeholder;
+      el.placeholder = tx(el.dataset.phEs, el.dataset.phEn, el.dataset.phIt);
+    });
+    alCambiarIdioma.forEach(function (f) { f(); });
   }
   document.querySelectorAll('.langbtn.es').forEach(function (b) {
     b.addEventListener('click', function () { setLang('es'); });
@@ -16,11 +26,15 @@
   document.querySelectorAll('.langbtn.en').forEach(function (b) {
     b.addEventListener('click', function () { setLang('en'); });
   });
+  document.querySelectorAll('.langbtn.it').forEach(function (b) {
+    b.addEventListener('click', function () { setLang('it'); });
+  });
   (function initLang() {
     var saved = null;
     try { saved = window.localStorage.getItem('mra_lang'); } catch (e) {}
-    if (saved === 'en' || saved === 'es') { setLang(saved); return; }
-    if ((navigator.language || '').toLowerCase().indexOf('es') !== 0) { setLang('en'); }
+    if (IDIOMAS[saved]) { setLang(saved); return; }
+    var nav = (navigator.language || '').toLowerCase().slice(0, 2);
+    if (nav !== 'es') { setLang(nav === 'it' ? 'it' : 'en'); }
   })();
 
   // ---------- Menú móvil ----------
@@ -141,21 +155,28 @@
   // Script no siempre manda cabeceras que impidan cachear un GET): un parámetro que cambia en cada consulta más
   // 'no-store' garantizan que la respuesta sea siempre fresca, no una guardada de una visita anterior.
   function sinCache(url) { return url + (url.indexOf('?') === -1 ? '?' : '&') + '_=' + Date.now(); }
+  var ultimaDisp = null;
+  function pintarDisponibilidad() {
+    if (!horarioSelect || !ultimaDisp) return;
+    Array.prototype.forEach.call(horarioSelect.options, function (opt) {
+      if (!opt.value) return;
+      var cupos = ultimaDisp[opt.value];
+      if (typeof cupos !== 'number') return;
+      var base = horarioLabelsBase[opt.value] || opt.value;
+      opt.disabled = cupos <= 0;
+      opt.textContent = base + ' — ' + (cupos <= 0 ? tx('Sin cupo', 'Full', 'Esaurito') : cupos + ' ' + tx('cupos', 'spots', 'posti'));
+      if (cupos <= 0 && horarioSelect.value === opt.value) horarioSelect.value = '';
+    });
+  }
+  alCambiarIdioma.push(pintarDisponibilidad);
   function actualizarDisponibilidad(fecha) {
     if (!horarioSelect || !fecha) return;
     fetch(sinCache(CUPOS_API + '?fecha=' + encodeURIComponent(fecha)), { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (data) {
         if (!data || !data.disponibilidad) return;
-        Array.prototype.forEach.call(horarioSelect.options, function (opt) {
-          if (!opt.value) return;
-          var cupos = data.disponibilidad[opt.value];
-          if (typeof cupos !== 'number') return;
-          var base = horarioLabelsBase[opt.value] || opt.value;
-          opt.disabled = cupos <= 0;
-          opt.textContent = cupos <= 0 ? (base + ' — Sin cupo') : (base + ' — ' + cupos + ' cupos');
-          if (cupos <= 0 && horarioSelect.value === opt.value) horarioSelect.value = '';
-        });
+        ultimaDisp = data.disponibilidad;
+        pintarDisponibilidad();
       })
       .catch(function () {});
   }
@@ -176,8 +197,8 @@
     var diaStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date(Date.now() + (esManana ? 864e5 : 0)));
     if (cuposHoyTitulo) {
       cuposHoyTitulo.innerHTML = esManana
-        ? '<span class="lang-es">Cupos disponibles mañana</span><span class="lang-en">Spots available tomorrow</span>'
-        : '<span class="lang-es">Cupos disponibles hoy</span><span class="lang-en">Spots available today</span>';
+        ? b3('Cupos disponibles mañana', 'Spots available tomorrow', 'Posti disponibili domani')
+        : b3('Cupos disponibles hoy', 'Spots available today', 'Posti disponibili oggi');
     }
     fetch(sinCache(CUPOS_API + '?fecha=' + encodeURIComponent(diaStr)), { cache: 'no-store' })
       .then(function (r) { return r.json(); })
@@ -190,8 +211,7 @@
           if (typeof cupos !== 'number') return;
           var color = cupos > 0 ? '#25D366' : '#e05555';
           html += '<div style="display:flex;justify-content:space-between;gap:14px;"><span>' + h + ' hrs</span><span style="color:' + color + ';font-weight:800;">' +
-            '<span class="lang-es">' + (cupos > 0 ? cupos + ' cupos' : 'Sin cupo') + '</span>' +
-            '<span class="lang-en">' + (cupos > 0 ? cupos + ' spots' : 'Full') + '</span></span></div>';
+            (cupos > 0 ? b3(cupos + ' cupos', cupos + ' spots', cupos + ' posti') : b3('Sin cupo', 'Full', 'Esaurito')) + '</span></div>';
         });
         if (html) {
           cuposHoyList.innerHTML = html;
@@ -225,7 +245,7 @@
       'Hola Maipo River Adventure! Quiero reservar mi aventura de rafting.', '',
       'Nombre: ' + d.nombre, 'Telefono: ' + d.telefono, 'Correo: ' + d.correo,
       'Fecha deseada: ' + d.fecha, 'Horario: ' + d.horario, 'Personas: ' + d.personas,
-      'Plan: ' + d.plan, 'Comentarios: ' + d.comentarios
+      'Plan: ' + d.plan, 'Comentarios: ' + d.comentarios, 'Idioma: ' + IDIOMAS[lang()]
     ].join('\n');
   }
 
@@ -261,7 +281,7 @@
         _template: 'table',
         Nombre: d.nombre, Telefono: d.telefono, Correo: d.correo,
         'Fecha deseada': d.fecha, Horario: d.horario, Personas: d.personas,
-        Plan: d.plan, Comentarios: d.comentarios
+        Plan: d.plan, Comentarios: d.comentarios, Idioma: IDIOMAS[lang()]
       })
     }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); });
   }
@@ -330,17 +350,16 @@
       if (sending || !valid()) return;
       sending = true;
       failedMsg && (failedMsg.style.display = 'none');
-      var esOn = !page || page.dataset.lang !== 'en';
-      if (emailLabel) emailLabel.textContent = esOn ? 'Enviando…' : 'Sending…';
+      if (emailLabel) emailLabel.textContent = tx('Enviando…', 'Sending…', 'Invio in corso…');
       var volver = function () {
         sending = false;
-        if (emailLabel) { var e2 = !page || page.dataset.lang !== 'en'; emailLabel.textContent = e2 ? 'Enviar por correo' : 'Send by email'; }
+        if (emailLabel) emailLabel.innerHTML = b3('Enviar por correo', 'Send by email', 'Invia per email');
       };
       confirmarCupo().then(function (r) {
         if (!r) { volver(); return; }
         return postEmail(r.restado).then(function () {
           sending = false;
-          if (emailLabel) emailLabel.textContent = esOn ? 'Enviado ✓' : 'Sent ✓';
+          if (emailLabel) emailLabel.textContent = tx('Enviado ✓', 'Sent ✓', 'Inviato ✓');
           showSent();
         });
       }).catch(function () {

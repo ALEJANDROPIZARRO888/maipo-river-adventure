@@ -1,0 +1,54 @@
+<!--
+  CLASES DE KAYAK: guardado, NO publicado (la carpeta guardado/ está en .vercelignore).
+  Se sacó de la web en diciembre de 2026. Para volver a mostrarlo, pega cada bloque en su lugar:
+    1. Tarjeta   -> index.html, última dentro de <div class="cards"> (sección #planes) y vuelve a 4 columnas en v3.css (.cards).
+    2. Sección   -> index.html, entre #seguridad y #como. Trae sus dos olas: reemplaza la ola única que quedó ahí.
+    3. Opciones  -> index.html, <select name="plan">, antes de "Aún no lo sé".
+    4. Enlace    -> menú y pie de index.html; menú de rapidos/index.html (ahí con href="/#kayak").
+  Los estilos (.packs, .pack en v2.css), el menú activo (script.js) y el servidor (api/) siguen reconociendo kayak.
+  Falta el texto en italiano: agrega <span class="lang-it"> junto a cada lang-en.
+-->
+
+<!-- 1. TARJETA -->
+<article class="card" style="--c:#5a4bb0">
+      <div class="card-panel">
+        <div class="card-tag"><span class="lang-es">Nuevo servicio</span><span class="lang-en">New service</span></div>
+        <h3>Clases de kayak</h3>
+        <p class="card-tramo"><span class="lang-es">Desde 12 años · todos los niveles</span><span class="lang-en">Ages 12+ · all levels</span></p>
+        <p class="card-desc"><span class="lang-es">De la piscina al río, con instructores certificados.</span><span class="lang-en">From the pool to the river, with certified instructors.</span></p>
+        <details class="card-det"><summary><span class="lang-es">Ver detalles</span><span class="lang-en">See details</span> <span aria-hidden="true">+</span></summary>
+          <p class="card-dur"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span class="lang-es">Packs de 2x1, 5 u 8 clases</span><span class="lang-en">2-for-1, 5 or 8-lesson packs</span></p><ul><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="lang-es">Giro y autorescate en piscina</span><span class="lang-en">Roll and self-rescue in the pool</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="lang-es">Bajadas de río acompañadas</span><span class="lang-en">Guided river runs</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="lang-es">Instructores certificados</span><span class="lang-en">Certified instructors</span></li></ul></details>
+        <a class="btn btn-blanco" href="#kayak"><span class="lang-es">Ver clases</span><span class="lang-en">See lessons</span> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <p class="card-precio"><b><span class="lang-es">desde $50.000</span><span class="lang-en">from $50,000</span></b> <span class="lang-es">CLP</span><span class="lang-en">CLP</span></p>
+      </div>
+      <div class="card-foto"><img src="/kayakista.jpg" alt="Kayakista en los rápidos del Maipo" loading="lazy"></div>
+    </article>
+
+<!-- 2. SECCIÓN -->
+<div class="ola" style="--bg:#0b3f73;--fg:#ffffff" aria-hidden="true"><i></i><i></i><i></i></div>
+<section id="kayak" class="blanco">
+  <div class="wrap dos">
+    <div>
+      <div class="kicker "><span class="lang-es">Nuevo servicio</span><span class="lang-en">New service</span></div>
+      <h2 class="titulo"><span class="lang-es">Clases de kayak</span><span class="lang-en">Kayak lessons</span></h2>
+      <p><span class="lang-es">Para todos los niveles, desde iniciación hasta perfeccionamiento de técnica avanzada. Las clases avanzan desde aprender el giro y el autorescate en piscina, hasta bajar el río con seguridad acompañado por instructores profesionales y certificados.</span><span class="lang-en">For every level, from beginner to advanced technique. Lessons progress from learning the roll and self-rescue in the pool, all the way to running the river safely alongside certified professional instructors.</span></p>
+      <p><span class="lang-es">El nivel de progresión depende netamente del alumno: el kayak es un deporte de autodisciplina, y cada avance es un avance personal.</span><span class="lang-en">Progress depends entirely on the student: kayaking is a sport of self-discipline, and every step forward is a personal one.</span></p>
+      <ul class="lista"><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="lang-es">Edad mínima: 12 años</span><span class="lang-en">Minimum age: 12 years</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="lang-es">Giro y autorescate en piscina</span><span class="lang-en">Roll and self-rescue in the pool</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="lang-es">Instructores certificados</span><span class="lang-en">Certified instructors</span></li></ul>
+    </div>
+    <div class="packs">
+      <div class="pack pack-dest"><div><span class="pack-tag"><span class="lang-es">Más completo</span><span class="lang-en">Most complete</span></span><h3><span class="lang-es">Pack Iniciación</span><span class="lang-en">Beginner Pack</span></h3><p>8 <span class="lang-es">clases</span><span class="lang-en">lessons</span></p></div><b>$250.000</b></div>
+      <div class="pack"><div><h3><span class="lang-es">Pack 5 clases</span><span class="lang-en">5-lesson Pack</span></h3><p><span class="lang-es">Para seguir progresando</span><span class="lang-en">Keep progressing</span></p></div><b>$180.000</b></div>
+      <div class="pack"><div><span class="pack-tag"><span class="lang-es">Para probar</span><span class="lang-en">Try it out</span></span><h3><span class="lang-es">Clase 2x1</span><span class="lang-en">2-for-1 Lesson</span></h3><p><span class="lang-es">Una clase, dos personas</span><span class="lang-en">One lesson, two people</span></p></div><b>$50.000</b></div>
+      <button class="planBtn btn btn-nar" type="button" data-plan="Clases de kayak — Pack Iniciación (8 clases) $250.000 CLP"><span class="lang-es">Consultar por clases</span><span class="lang-en">Ask about lessons</span> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </div>
+  </div>
+</section>
+<div class="ola" style="--bg:#ffffff;--fg:#f6f1e7" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<!-- 3. OPCIONES DEL FORMULARIO -->
+            <option value="Clases de kayak — Pack Iniciación (8 clases) $250.000 CLP">Kayak · Pack Iniciación 8 clases — $250.000 CLP</option>
+            <option value="Clases de kayak — Pack 5 clases $180.000 CLP">Kayak · Pack 5 clases — $180.000 CLP</option>
+            <option value="Clases de kayak — Clase 2x1 $50.000 CLP">Kayak · Clase 2x1 — $50.000 CLP</option>
+
+<!-- 4. ENLACE -->
+<a href="#kayak"><span class="lang-es">Clases de kayak</span><span class="lang-en">Kayak lessons</span></a>

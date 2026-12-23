@@ -13,8 +13,8 @@ a{color:inherit}
 ::selection{background:var(--nar);color:var(--osc)}
 section[id]{scroll-margin-top:76px}
 /* Idioma: solo se oculta el que no corresponde; el visible conserva su display propio (block, flex…). */
-#page:not([data-lang="en"]) .lang-en{display:none!important}
-#page[data-lang="en"] .lang-es{display:none!important}
+#page:not([data-lang="en"]) .lang-en,#page:not([data-lang="it"]) .lang-it{display:none!important}
+#page[data-lang="en"] .lang-es,#page[data-lang="it"] .lang-es{display:none!important}
 details>summary{list-style:none;cursor:pointer}
 details>summary::-webkit-details-marker{display:none}
 input,select,textarea,button{font-family:inherit}
@@ -60,7 +60,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var
 
 .hd-lang{display:flex;border:1.5px solid rgba(255,255,255,.35);border-radius:999px;overflow:hidden}
 .langbtn{background:transparent;color:#fff;border:0;font-weight:800;font-size:12.5px;padding:7px 11px;cursor:pointer}
-[data-lang="es"] .langbtn.es,[data-lang="en"] .langbtn.en{background:#fff;color:var(--osc)}
+[data-lang="es"] .langbtn.es,[data-lang="en"] .langbtn.en,[data-lang="it"] .langbtn.it{background:#fff;color:var(--osc)}
 .hd-cta{background:var(--nar);color:var(--osc);font-weight:800;font-size:14px;text-decoration:none;padding:10px 18px;border-radius:999px}
 .hd-cta:hover{background:var(--nar2)}
 .nav-ham{display:flex;flex-direction:column;align-items:center;gap:3px;background:transparent;border:0;color:#fff;cursor:pointer;padding:4px}
@@ -102,6 +102,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var
   background:linear-gradient(100deg,#0b3f73 0%,#1b5fa8 40%,#3f8fd0 62%,#f59200 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .intro-lead{font-size:clamp(20px,2.4vw,26px);font-weight:800;color:var(--azul);margin:0 0 10px}
 .intro-txt{max-width:640px;margin:0 auto;color:var(--gris)}
+.intro-idiomas{margin:14px auto 0;font-weight:800;color:var(--azul)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:44px}
 .stats div{background:#fff;border-radius:var(--radio);padding:20px 12px;box-shadow:0 10px 30px -18px rgba(11,63,115,.45)}
 .stats b{display:block;font-size:clamp(28px,3.4vw,40px);font-weight:900;color:var(--azul2);line-height:1.05}

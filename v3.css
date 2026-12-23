@@ -61,9 +61,8 @@
 @media(max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}.stats span{font-size:12.5px}}
 
 /* ---------- Planes: tarjetas verticales con borde de ola ---------- */
-.cards{grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}
-@media(max-width:1100px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:600px){.cards{grid-template-columns:1fr}}
+.cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+@media(max-width:820px){.cards{grid-template-columns:1fr}}
 .card{grid-template-columns:1fr;grid-template-rows:auto 1fr;border-radius:28px;min-height:0;transition:transform .35s cubic-bezier(.2,.9,.3,1.3),box-shadow .35s}
 .card:hover{transform:translateY(-10px) rotate(-1deg);box-shadow:0 34px 60px -30px rgba(0,0,0,.9)}
 .card:nth-child(even):hover{transform:translateY(-10px) rotate(1deg)}
@@ -123,3 +122,5 @@
   .ola i,.h1-ola path,.stats div::after,.card-foto::after,.seg-n,.paso b,.pasos::before,.rio-lateral .corriente{animation:none!important}
   .card:hover,.card:nth-child(even):hover{transform:none}
 }
+
+@media(max-width:520px){.kicker{white-space:normal;max-width:100%}}

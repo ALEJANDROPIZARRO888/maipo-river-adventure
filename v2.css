@@ -102,7 +102,10 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var
   background:linear-gradient(100deg,#0b3f73 0%,#1b5fa8 40%,#3f8fd0 62%,#f59200 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .intro-lead{font-size:clamp(20px,2.4vw,26px);font-weight:800;color:var(--azul);margin:0 0 10px}
 .intro-txt{max-width:640px;margin:0 auto;color:var(--gris)}
-.intro-idiomas{margin:14px auto 0;font-weight:800;color:var(--azul)}
+.banner-idiomas{display:inline-flex;align-items:center;gap:14px;margin:22px auto 0;padding:10px 20px;background:#fff;border-radius:999px;box-shadow:0 10px 26px -14px rgba(0,0,0,.45);font-size:15.5px;line-height:1.35;text-align:left}
+.banner-idiomas p{margin:0}.banner-idiomas b{color:var(--azul)}
+.banderas{display:flex;gap:7px;flex:none}.bandera{width:33px;height:22px;border-radius:4px;box-shadow:0 0 0 1px rgba(0,0,0,.14)}
+@media(max-width:600px){.banner-idiomas{flex-direction:column;gap:9px;border-radius:18px;padding:14px 18px;text-align:center}.banner-idiomas b{display:block}}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:44px}
 .stats div{background:#fff;border-radius:var(--radio);padding:20px 12px;box-shadow:0 10px 30px -18px rgba(11,63,115,.45)}
 .stats b{display:block;font-size:clamp(28px,3.4vw,40px);font-weight:900;color:var(--azul2);line-height:1.05}

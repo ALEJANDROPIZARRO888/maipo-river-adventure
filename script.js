@@ -337,8 +337,10 @@
   function precioPlan() { var m = reservaForm.elements['plan'].value.match(/\$([\d.]+)/); return m ? Number(m[1].replace(/\./g, '')) : 0; }
   function pintarAbono() {
     if (!reservaForm || !page) return;
-    var plan = reservaForm.elements['plan'].value, p = precioPlan(), n = parseInt(reservaForm.elements['personas'].value, 10) || 0;
-    page.dataset.abono = abono.activo && (!plan || p) ? '1' : '';
+    var p = precioPlan(), n = parseInt(reservaForm.elements['personas'].value, 10) || 0;
+    page.dataset.abono = abono.activo ? '1' : '';
+    // Con abono hay que elegir un plan: "Aún no lo sé" no tiene precio y no se puede reservar.
+    Array.prototype.forEach.call(reservaForm.elements['plan'].options, function (o) { if (o.value && o.value.indexOf('$') < 0) { o.hidden = o.disabled = abono.activo; if (abono.activo && o.selected) reservaForm.elements['plan'].value = ''; } });
     var el = document.getElementById('abonoCalc'); if (!el) return;
     el.hidden = !(abono.activo && p && n > 0);
     var f = function (x) { return '<b>$' + x.toLocaleString('es-CL') + '</b>'; }, t = f(p * n), a = f(Math.ceil(p * n * abono.pct / 100));

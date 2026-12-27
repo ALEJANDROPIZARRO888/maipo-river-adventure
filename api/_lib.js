@@ -72,6 +72,7 @@ export function ensureSchema() {
     await q`alter table reservas add column if not exists abonado int not null default 0`;
     await q`alter table reservas add column if not exists pago_aviso jsonb`;
     await q`alter table reservas add column if not exists idioma text`;
+    await q`alter table reservas add column if not exists pago_vence timestamptz`; // sin abono ni aviso a esa hora, se elimina sola
     await q`alter table fichas add column if not exists acompanantes text`;
     // Ficha según la plantilla oficial (ES/EN): peso, 2 contactos de urgencia, declaración de salud Sí/No, embarque y consentimiento de datos.
     await q`alter table fichas add column if not exists peso numeric`;

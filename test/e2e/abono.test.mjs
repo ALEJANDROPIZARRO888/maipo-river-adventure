@@ -54,7 +54,33 @@ ok('bajo el mínimo no confirma; al cubrirlo confirma y el correo trae pagado y 
 
 const fila = (await call(reservas, { token: M })).json; const f = fila.reservas.find(x => x.id === id);
 assert.deepEqual([f.abonado, f.abono_min, f.idioma, fila.abono.activo], [67500, 67500, 'it', true]);
-assert.equal((await post({ ...datos, plan: 'Aún no lo sé, recomiéndenme' })).json.pagoUrl, null);
+assert.equal((await post({ ...datos, plan: 'Aún no lo sé, recomiéndenme' })).status, 400);
 assert.equal((await call(reservas, { query: { pago: 'no-existe' } })).status, 404);
-ok('la lista del equipo trae el pago; sin plan elegido no se cobra');
+ok('la lista del equipo trae el pago; sin plan con precio no se puede reservar');
+// ---- Sin abono no hay reserva
+const vieja = (await q`select id from reservas where pago_vence is null and estado = 'nueva' order by id limit 1`)[0].id; // creada con el cobro apagado
+const nueva = async x => { const r = await post({ ...datos, ...x }); return { id: r.json.id, tk: r.json.pagoUrl.split('r=')[1] }; };
+const A = await nueva({ nombre: 'Sin Pago' }), B = await nueva({ nombre: 'Aviso Hecho' }), C = await nueva({ nombre: 'En Plazo' });
+assert.equal((await call(reservas, { method: 'PATCH', body: { id: A.id, estado: 'confirmada' }, token: M })).status, 409);
+await post({ accion: 'pago_aviso', r: B.tk, monto: 67500 });
+await q`update reservas set pago_vence = now() - interval '1 minute' where id in (${A.id}, ${B.id})`;
+process.env.SHEET_SYNC_KEY = 'k'; const pub = globalThis.fetch, hoja = [];
+globalThis.fetch = async (u, o) => { if (String(u).includes('script.google')) hoja.push(JSON.parse(o.body)); return pub(u, o); };
+correos.length = 0;
+await Promise.all([call(reservas, { query: { abono: '1' } }), call(reservas, { query: { abono: '1' } })]);
+const est = async i => (await q`select estado from reservas where id = ${i}`)[0].estado;
+assert.deepEqual([await est(A.id), await est(B.id), await est(C.id), await est(vieja)], ['cancelada', 'nueva', 'nueva', 'nueva']);
+assert.deepEqual(hoja.map(x => x.delta), [-3], 'libera el cupo una sola vez');
+assert.equal(correos.filter(x => /se liberó/.test(x.subject)).length, 1);
+ok('la que no paga ni avisa a tiempo se elimina una vez y libera su cupo; no toca las avisadas, en plazo ni anteriores al cobro');
+
+const man = { ...datos, correo: 'grupo@x.cl', nombre: 'Grupo Uno', personas: 4 }; correos.length = 0;
+let g = await post(man, M); assert.equal(await est(g.json.id), 'nueva'); assert.ok(g.json.pagoUrl);
+assert.ok(/Paga tu abono/.test(correos.find(x => x.to.includes('grupo@x.cl')).subject));
+g = await post({ ...man, abonado: '90.000' }, M); assert.equal(await est(g.json.id), 'confirmada'); assert.equal(g.json.pagoUrl, null);
+assert.equal((await post({ ...man, abonado: 999999 }, M)).status, 400);
+ok('las reservas manuales también piden el 50%: sin él quedan por pagar con su link');
+await post({ accion: 'abono_config', activo: false }, M);
+g = await post(man, M); assert.equal(await est(g.json.id), 'confirmada');
+ok('al apagarlo, todo vuelve a como era');
 console.log(`abono: ${n} grupos de pruebas OK`);

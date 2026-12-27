@@ -869,7 +869,7 @@ const PLANES = [
   ['Sección baja (Melocotón – San José) $35.000 CLP p/p', 'Sección baja · Melocotón–San José · $35.000 p/p', 35000],
   ['Sección completa (San Alfonso – Las Paulonias) $45.000 CLP p/p', 'Sección completa · San Alfonso–Las Paulonias · $45.000 p/p', 45000]];
 const linkPago = r => location.origin + '/pago?r=' + r.token;
-const POLITICA_ABONO = ['El abono se devuelve solo si el cliente avisa con 48 horas o más antes de la salida.'];
+const POLITICA_ABONO = ['Ninguna reserva se confirma sin el 50%. Si no paga ni avisa a tiempo (2 horas en la web, 24 horas las que cargas tú), se elimina sola y libera el cupo.', 'El abono se devuelve solo si el cliente avisa con 48 horas o más antes de la salida.'];
 function abonoCard() {
   const a = S.d.abono; if (!a || !admin()) return '';
   return `<div class="card${a.activo ? '' : ' acento'}"><div class="head"><b>Abono en línea (${a.pct}%)</b><span class="tag">${a.activo ? 'Encendido' : 'Apagado'}</span></div>
@@ -881,7 +881,7 @@ function pagoHtml(r) {
   if (!(r.monto > 0)) return '';
   const on = S.d.abono && S.d.abono.activo; if (!on && !r.abonado && !r.pago_aviso) return '';
   const saldo = Math.max(0, r.monto - r.abonado);
-  return `<div style="margin-top:8px">${r.pago_aviso ? `<b>Avisó un pago de ${clp(r.pago_aviso.monto)}</b>${r.pago_aviso.operacion ? ' · operación ' + esc(r.pago_aviso.operacion) : ''}. Revísalo en Mercado Pago.` : r.abonado ? `Pagado <b>${clp(r.abonado)}</b> · ${saldo ? 'saldo ' + clp(saldo) : '✓ total'}` : `Abono pendiente: mínimo ${clp(r.abono_min)}`}</div>
+  return `<div style="margin-top:8px">${r.pago_aviso ? `<b>Avisó un pago de ${clp(r.pago_aviso.monto)}</b>${r.pago_aviso.operacion ? ' · operación ' + esc(r.pago_aviso.operacion) : ''}. Revísalo en Mercado Pago.` : r.abonado ? `Pagado <b>${clp(r.abonado)}</b> · ${saldo ? 'saldo ' + clp(saldo) : '✓ total'}` : `Abono pendiente: mínimo ${clp(r.abono_min)}${r.pago_vence ? ' · se elimina ' + esc(cuando(r.pago_vence)) : ''}`}</div>
     <div class="row"><button${r.pago_aviso ? '' : ' class="ghost"'} data-a="pagoReg" data-id="${r.id}">Registrar pago</button>${on && saldo ? `<button class="ghost" data-a="copiar" data-t="${esc(linkPago(r))}">Copiar link de pago</button>` : ''}</div>`;
 }
 const linkFicha = r => location.origin + '/fichapasajero?r=' + r.token + (r.grupo ? '&grupo=' + encodeURIComponent(r.grupo) : '');
@@ -898,9 +898,10 @@ function formGrupo() {
       <div><label for="rm-p">Personas</label><input id="rm-p" name="personas" type="number" min="1" max="60" required inputmode="numeric" data-rsv="1" value="${esc(p.personas || '')}"></div>
       <div><label for="rm-pl">Plan</label><select id="rm-pl" name="plan" data-rsv="1">${PLANES.map(([v, t]) => `<option value="${esc(v)}"${p.plan === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div></div>
     <label for="rm-m">Monto total (opcional)</label><input id="rm-m" name="monto" inputmode="numeric" placeholder="Se calcula solo" value="${esc(p.monto || '')}"><div class="muted small" id="rm-calc"></div>
+    ${S.d.abono && S.d.abono.activo ? `<label for="rm-a">Abono ya recibido (mínimo 50%)</label><input id="rm-a" name="abonado" inputmode="numeric" placeholder="0 si aún no paga" value="${esc(p.abonado || '')}">` : ''}
     <label for="rm-x">Comentarios</label><input id="rm-x" name="comentarios" maxlength="300" value="${esc(p.comentarios || '')}">
     <div class="row"><button type="submit">Crear reserva</button><button type="button" class="ghost" data-a="grupoCerrar">Cancelar</button></div>
-    <div class="muted small">Queda confirmada, ocupa los cupos de la planilla y le llega al responsable el correo con el link de las fichas.</div></form>`;
+    <div class="muted small">${S.d.abono && S.d.abono.activo ? 'Con el 50% recibido queda confirmada. Sin él, le enviamos el link para pagar y tiene 24 horas.' : 'Queda confirmada, ocupa los cupos de la planilla y le llega al responsable el correo con el link de las fichas.'}</div></form>`;
 }
 function calcGrupo() {
   const o = document.getElementById('rm-calc'); if (!o) return;
@@ -928,7 +929,7 @@ function vReservas() {
       <div class="row">${correoOk ? `<button data-a="enviarQr" data-id="${r.id}"${faltan ? '' : ' class="ghost"'}>${r.qr_enviado_en ? 'Reenviar QR' : 'Enviar QR'}</button>` : ''}
         <a class="tag" href="https://wa.me/${esc(String(r.telefono || '').replace(/\D/g, ''))}?text=${encodeURIComponent(textoWsp(r))}" target="_blank" rel="noopener">WhatsApp ›</a>
         <button class="ghost" data-a="copiar" data-t="${esc(linkFicha(r))}">Copiar link</button></div>
-      <div class="row">${r.estado !== 'confirmada' ? `<button data-a="rsv" data-id="${r.id}" data-e="confirmada">Confirmar</button>` : ''}
+      <div class="row">${r.estado !== 'confirmada' && !(r.pago_vence && S.d.abono && S.d.abono.activo && r.abonado < r.abono_min) ? `<button data-a="rsv" data-id="${r.id}" data-e="confirmada">Confirmar</button>` : ''}
         <button class="ghost" data-a="rsv" data-id="${r.id}" data-e="cancelada" data-n="${esc(r.nombre)}">Cancelar</button></div></div>`; }).join('') : '<p class="muted">No hay reservas próximas.</p>'}`;
 }
 
@@ -1494,7 +1495,7 @@ const A = {
   },
   abonoOn: async el => {
     const on = el.dataset.on === '1';
-    if (!(await dialogo(on ? { titulo: '¿Encender el cobro del abono?', texto: 'Antes, abre tu link y confirma que muestra tu cuenta y deja escribir el monto. Tus clientes verán esta política:', lista: POLITICA_ABONO, si: 'Encender', no: 'Volver' }
+    if (!(await dialogo(on ? { titulo: '¿Encender el cobro del abono?', texto: 'Antes, abre tu link y confirma que muestra tu cuenta y deja escribir el monto. Así va a funcionar:', lista: POLITICA_ABONO, si: 'Encender', no: 'Volver' }
       : { titulo: '¿Apagar el cobro del abono?', texto: 'La web vuelve a recibir reservas sin pago. Los abonos ya registrados se conservan.', si: 'Apagar', no: 'Volver' }))) return;
     await ejecutar(() => pedir('POST', '/api/reservas', { accion: 'abono_config', activo: on }), on ? 'Abono encendido' : 'Abono apagado');
   },
@@ -1578,9 +1579,9 @@ document.addEventListener('submit', e => {
       }
       if (k === 'reservaManual') {
         S.nuevaRsv = d;
-        const r = await pedir('POST', '/api/reservas', { nombre: d.nombre, grupo: d.grupo, telefono: d.telefono, correo: d.correo, fecha: d.fecha, horario: d.horario, personas: +d.personas, plan: d.plan, monto: d.monto, comentarios: d.comentarios });
+        const r = await pedir('POST', '/api/reservas', { nombre: d.nombre, grupo: d.grupo, telefono: d.telefono, correo: d.correo, fecha: d.fecha, horario: d.horario, personas: +d.personas, plan: d.plan, monto: d.monto, abonado: d.abonado, comentarios: d.comentarios });
         S.grupoForm = false; S.nuevaRsv = null; S.rsvNueva = r.id;
-        aviso('Reserva creada', r.correo ? 'Le enviamos el link de las fichas al responsable.' : 'Sin correo: comparte el link por WhatsApp.');
+        aviso(r.pagoUrl ? 'Reserva por pagar' : 'Reserva creada', r.pagoUrl ? (r.correo ? 'Le enviamos el link para pagar su abono.' : 'Sin correo: copia el link de pago y mándalo por WhatsApp.') : r.correo ? 'Le enviamos el link de las fichas al responsable.' : 'Sin correo: comparte el link por WhatsApp.');
         await refrescar(true); return;
       }
       if (k === 'video') { S.d.videos = await post('video_guardar', { turno_id: +f.dataset.tid, drive_url: d.drive_url, cantidad: d.cantidad || 0, ...('precio' in d ? { precio: d.precio } : {}) }); aviso('Guardado'); render(); return; }

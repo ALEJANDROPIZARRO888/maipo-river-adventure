@@ -48,6 +48,12 @@ export async function abonoPorRevisar({ id, nombre, monto, operacion }) {
     cuerpo: `${nombre} avisó un pago de $${Number(monto).toLocaleString('es-CL')}${operacion ? ' · operación ' + operacion : ''}. Revisa Mercado Pago y regístralo.`
   });
 }
+export async function sinAbono({ id, nombre, personas, fecha, horario, libre }) {
+  await notificar(db(), 'admins+reservas', {
+    tipo: 'sin_abono', titulo: 'Reserva eliminada: sin abono', ruta: 'reservas', ref: id,
+    cuerpo: `${nombre} · ${personas} ${personas === 1 ? 'persona' : 'personas'} · ${dia(fecha)} ${horario}. ${libre ? 'Su cupo quedó libre.' : 'La planilla no respondió: libera el cupo a mano.'}`
+  });
+}
 export async function fichasCompletas({ titular, total, personas, fecha, horario }) {
   await notificar(db(), 'admins+balsas', {
     tipo: 'fichas', titulo: `Fichas completas: ${titular}`, ruta: 'armar:' + String(fecha).slice(0, 10),

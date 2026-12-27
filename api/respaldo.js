@@ -3,6 +3,8 @@ import { respaldoSemanal } from './_respaldo.js';
 import { ensureFotos, limpiarAlbumes } from './_fotos.js';
 import { ensureApp } from './_auth.js';
 import { enviarFichasDrive } from './_fichasDrive.js';
+import { ensureSchema } from './_lib.js';
+import { expirarSinAbono } from './_abono.js';
 import { enviarReservasDrive } from './_reservasDrive.js';
 
 // Ruta del Vercel Cron (vercel.json, todos los días 04:00 de Chile):
@@ -16,6 +18,7 @@ export default async function handler(req, res) {
   const q = db(), out = {};
   try { await ensureApp(); await ensureFotos(); out.fotos = await limpiarAlbumes(q); }
   catch (e) { console.error('limpieza de fotos', e && e.message); out.fotos = { error: e.message }; }
+  try { await ensureSchema(); await expirarSinAbono(q); } catch (e) { console.error('reservas sin abono', e && e.message); }
   try { out.reservas = await enviarReservasDrive(q, { limite: 150 }); }
   catch (e) { console.error('reservas a drive', e && e.message); out.reservas = { error: e.message }; }
   try { out.fichas = await enviarFichasDrive(q, { limite: 100 }); }

@@ -869,7 +869,7 @@ const PLANES = [
   ['Sección baja (Melocotón – San José) $35.000 CLP p/p', 'Sección baja · Melocotón–San José · $35.000 p/p', 35000],
   ['Sección completa (San Alfonso – Las Paulonias) $45.000 CLP p/p', 'Sección completa · San Alfonso–Las Paulonias · $45.000 p/p', 45000]];
 const linkPago = r => location.origin + '/pago?r=' + r.token;
-const POLITICA_ABONO = ['Si el cliente avisa con 48 horas o más: devolución del abono.', 'Si avisa después: puede cambiar la fecha una vez.', 'Si ustedes suspenden por el río o el clima: el cliente elige otra fecha o la devolución total.'];
+const POLITICA_ABONO = ['El abono se devuelve solo si el cliente avisa con 48 horas o más antes de la salida.'];
 function abonoCard() {
   const a = S.d.abono; if (!a || !admin()) return '';
   return `<div class="card${a.activo ? '' : ' acento'}"><div class="head"><b>Abono en línea (${a.pct}%)</b><span class="tag">${a.activo ? 'Encendido' : 'Apagado'}</span></div>

@@ -869,20 +869,20 @@ const PLANES = [
   ['Sección baja (Melocotón – San José) $35.000 CLP p/p', 'Sección baja · Melocotón–San José · $35.000 p/p', 35000],
   ['Sección completa (San Alfonso – Las Paulonias) $45.000 CLP p/p', 'Sección completa · San Alfonso–Las Paulonias · $45.000 p/p', 45000]];
 const linkPago = r => location.origin + '/pago?r=' + r.token;
-const POLITICA_ABONO = ['Ninguna reserva se confirma sin el 50%. Si no paga ni avisa a tiempo (2 horas en la web, 24 horas las que cargas tú), se elimina sola y libera el cupo.', 'El abono se devuelve solo si el cliente avisa con 48 horas o más antes de la salida.'];
+const POLITICA_ABONO = ['Ninguna reserva se confirma sin el 50%. Si no paga a tiempo (2 horas en la web, 24 horas las que cargas tú), se elimina sola y libera el cupo.', 'El abono se devuelve solo si el cliente avisa con 48 horas o más antes de la salida.'];
 function abonoCard() {
   const a = S.d.abono; if (!a || !admin()) return '';
-  return `<div class="card${a.activo ? '' : ' acento'}"><div class="head"><b>Abono en línea (${a.pct}%)</b><span class="tag">${a.activo ? 'Encendido' : 'Apagado'}</span></div>
-    <div class="small">${a.activo ? 'Al reservar en la web, el cliente pasa a pagar el abono en tu Mercado Pago.' : 'La web recibe reservas sin cobrar. Prueba tu link antes de encenderlo.'}</div>
-    <div class="small" style="word-break:break-all"><a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.link)}</a></div>
-    <div class="row"><button${a.activo ? ' class="ghost"' : ''} data-a="abonoOn" data-on="${a.activo ? 0 : 1}">${a.activo ? 'Apagar' : 'Encender'}</button><button class="ghost" data-a="abonoLink">Cambiar link</button></div></div>`;
+  return `<div class="card${a.activo ? '' : ' acento'}"><div class="head"><b>Pago en línea (${a.pct}%)</b><span class="tag">${a.activo ? 'Encendido' : a.conectada ? 'Apagado' : 'Sin conectar'}</span></div>
+    <div class="small">${a.activo ? 'Al reservar, el cliente paga en Mercado Pago y la reserva se confirma sola.' : a.conectada ? 'Mercado Pago está conectado. Enciéndelo para que la web empiece a cobrar.' : 'Falta conectar tu cuenta de Mercado Pago: agrega la clave MP_ACCESS_TOKEN en Vercel (proyecto maipo-river-adventure) y vuelve a publicar.'}</div>
+    ${a.cuenta ? `<div class="small">Cuenta: <b>${esc(a.cuenta)}</b></div>` : ''}
+    ${a.conectada ? `<div class="row"><button${a.activo ? ' class="ghost"' : ''} data-a="abonoOn" data-on="${a.activo ? 0 : 1}">${a.activo ? 'Apagar' : 'Encender'}</button></div>` : ''}</div>`;
 }
 function pagoHtml(r) {
   if (!(r.monto > 0)) return '';
   const on = S.d.abono && S.d.abono.activo; if (!on && !r.abonado && !r.pago_aviso) return '';
   const saldo = Math.max(0, r.monto - r.abonado);
-  return `<div style="margin-top:8px">${r.pago_aviso ? `<b>Avisó un pago de ${clp(r.pago_aviso.monto)}</b>${r.pago_aviso.operacion ? ' · operación ' + esc(r.pago_aviso.operacion) : ''}. Revísalo en Mercado Pago.` : r.abonado ? `Pagado <b>${clp(r.abonado)}</b> · ${saldo ? 'saldo ' + clp(saldo) : '✓ total'}` : `Abono pendiente: mínimo ${clp(r.abono_min)}${r.pago_vence ? ' · se elimina ' + esc(cuando(r.pago_vence)) : ''}`}</div>
-    <div class="row"><button${r.pago_aviso ? '' : ' class="ghost"'} data-a="pagoReg" data-id="${r.id}">Registrar pago</button>${on && saldo ? `<button class="ghost" data-a="copiar" data-t="${esc(linkPago(r))}">Copiar link de pago</button>` : ''}</div>`;
+  return `<div style="margin-top:8px">${r.pago_aviso ? `<b>Mercado Pago está revisando un pago de ${clp(r.pago_aviso.monto)}</b> · operación ${esc(r.pago_aviso.operacion)}` : r.abonado ? `Pagado <b>${clp(r.abonado)}</b> · ${saldo ? 'saldo ' + clp(saldo) : '✓ total'}` : `Abono pendiente: mínimo ${clp(r.abono_min)}${r.pago_vence ? ' · se elimina ' + esc(cuando(r.pago_vence)) : ''}`}</div>
+    <div class="row"><button class="ghost" data-a="pagoReg" data-id="${r.id}">Registrar otro pago</button>${on && saldo ? `<button class="ghost" data-a="copiar" data-t="${esc(linkPago(r))}">Copiar link de pago</button>` : ''}</div>`;
 }
 const linkFicha = r => location.origin + '/fichapasajero?r=' + r.token + (r.grupo ? '&grupo=' + encodeURIComponent(r.grupo) : '');
 const textoWsp = r => `Hola! Para la bajada del ${fdate(r.fecha)} a las ${r.horario}, cada persona${r.grupo ? ' de ' + r.grupo : ''} debe llenar su ficha de seguridad antes de subir a la balsa (2 minutos): ${linkFicha(r)}`;
@@ -1495,17 +1495,13 @@ const A = {
   },
   abonoOn: async el => {
     const on = el.dataset.on === '1';
-    if (!(await dialogo(on ? { titulo: '¿Encender el cobro del abono?', texto: 'Antes, abre tu link y confirma que muestra tu cuenta y deja escribir el monto. Así va a funcionar:', lista: POLITICA_ABONO, si: 'Encender', no: 'Volver' }
-      : { titulo: '¿Apagar el cobro del abono?', texto: 'La web vuelve a recibir reservas sin pago. Los abonos ya registrados se conservan.', si: 'Apagar', no: 'Volver' }))) return;
-    await ejecutar(() => pedir('POST', '/api/reservas', { accion: 'abono_config', activo: on }), on ? 'Abono encendido' : 'Abono apagado');
-  },
-  abonoLink: async () => {
-    const u = await dialogo({ titulo: 'Cambiar link de Mercado Pago', texto: 'Usa "Tu link", el que deja que el cliente escriba el monto.', campo: 'Nuevo link', si: 'Guardar', no: 'Volver' });
-    if (u && u.trim()) await ejecutar(() => pedir('POST', '/api/reservas', { accion: 'abono_config', link: u.trim() }), 'Link guardado');
+    if (!(await dialogo(on ? { titulo: '¿Encender el pago en línea?', texto: 'La web empieza a cobrar de verdad. Así va a funcionar:', lista: POLITICA_ABONO, si: 'Encender', no: 'Volver' }
+      : { titulo: '¿Apagar el pago en línea?', texto: 'La web vuelve a recibir reservas sin pago. Los abonos ya registrados se conservan.', si: 'Apagar', no: 'Volver' }))) return;
+    await ejecutar(() => pedir('POST', '/api/reservas', { accion: 'abono_config', activo: on }), on ? 'Pago en línea encendido' : 'Pago en línea apagado');
   },
   pagoReg: async el => {
-    const r = S.d.reservas.find(x => x.id === +el.dataset.id), av = r.pago_aviso;
-    const v = await dialogo({ titulo: `Pago de ${r.nombre}`, texto: `Escribe el total recibido hasta ahora, según tu Mercado Pago. Total ${clp(r.monto)}, mínimo ${clp(r.abono_min)}${r.abonado ? ', ya registrado ' + clp(r.abonado) : ''}${av ? '. El cliente avisó ' + clp(av.monto) : ''}. ${r.estado === 'nueva' ? 'Si cubre el mínimo, la reserva se confirma y le llega el correo.' : ''}`, campo: 'Total recibido ($)', si: 'Registrar', no: 'Volver' });
+    const r = S.d.reservas.find(x => x.id === +el.dataset.id);
+    const v = await dialogo({ titulo: `Pago de ${r.nombre}`, texto: `Solo para efectivo o transferencia: los pagos por Mercado Pago se registran solos. Escribe el total recibido hasta ahora, sumando todo. Total ${clp(r.monto)}, mínimo ${clp(r.abono_min)}${r.abonado ? ', ya registrado ' + clp(r.abonado) : ''}. ${r.estado === 'nueva' ? 'Si cubre el mínimo, la reserva se confirma y le llega el correo.' : ''}`, campo: 'Total recibido ($)', si: 'Registrar', no: 'Volver' });
     if (v === null) return;
     const n = v.replace(/\D/g, ''); if (!n) { aviso('Escribe un monto'); return; }
     await ejecutar(() => pedir('PATCH', '/api/reservas', { id: r.id, abonado: +n }), 'Pago registrado');

@@ -344,7 +344,7 @@
     var el = document.getElementById('abonoCalc'); if (!el) return;
     el.hidden = !(abono.activo && p && n > 0);
     var f = function (x) { return '<b>$' + x.toLocaleString('es-CL') + '</b>'; }, t = f(p * n), a = f(Math.ceil(p * n * abono.pct / 100));
-    el.innerHTML = b3('Total ' + t + ' · abono mínimo ' + a, 'Total ' + t + ' CLP · minimum deposit ' + a + ' CLP', 'Totale ' + t + ' CLP · acconto minimo ' + a + ' CLP');
+    document.getElementById('abonoMin').innerHTML = a; document.getElementById('abonoTot').innerHTML = t;
   }
   if (reservaForm) {
     ['plan', 'personas'].forEach(function (k) { reservaForm.elements[k].addEventListener('input', pintarAbono); });
@@ -352,16 +352,16 @@
     fetch('/api/reservas?abono=1').then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) { if (j && j.activo) { abono = j; pintarAbono(); } }).catch(function () {});
   }
-  // Con abono: guarda la reserva y pasa a la página de pago. Si el servidor no responde, sigue por WhatsApp como siempre.
+  // Con abono: guarda la reserva y pasa directo a Mercado Pago con el monto exacto. Si el servidor no responde, sigue por WhatsApp como siempre.
   var reservando = false;
   function reservarConAbono() {
     if (reservando) return; reservando = true;
     confirmarCupo().then(function (r) {
       if (!r) { reservando = false; return; }
-      var d = fields(); d.cupoWeb = r.restado === true;
+      var d = fields(); d.cupoWeb = r.restado === true; d.pago = (document.querySelector('[name=pago]:checked') || {}).value;
       return fetch('/api/reservas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })
         .then(function (x) { if (!x.ok) throw new Error('http ' + x.status); return x.json(); })
-        .then(function (j) { if (j.pagoUrl) { location.href = '/pago' + new URL(j.pagoUrl).search; } else { reservando = false; showSent(); } });
+        .then(function (j) { if (j.initPoint) { location.href = j.initPoint; } else if (j.pagoUrl) { location.href = '/pago' + new URL(j.pagoUrl).search; } else { reservando = false; showSent(); } });
     }).catch(function () { reservando = false; showFailed(); });
   }
 

@@ -41,11 +41,12 @@ export async function reservaNueva({ nombre, personas, fecha, horario, plan }) {
     cuerpo: `${nombre} · ${personas} ${personas === 1 ? 'persona' : 'personas'} · ${dia(fecha)} ${horario} · ${plan}`
   });
 }
-// El cliente dice que ya pagó su abono: hay que mirar Mercado Pago y registrarlo en Reservas.
-export async function abonoPorRevisar({ id, nombre, monto, operacion }) {
+// Mercado Pago aprobó (o devolvió) un pago de una reserva.
+export async function pagoRecibido({ id, nombre, monto, abonado, total, cancelada }) {
+  const p = x => '$' + Number(x).toLocaleString('es-CL');
   await notificar(db(), 'admins+reservas', {
-    tipo: 'abono', titulo: 'Abono por revisar', ruta: 'reservas', ref: id,
-    cuerpo: `${nombre} avisó un pago de $${Number(monto).toLocaleString('es-CL')}${operacion ? ' · operación ' + operacion : ''}. Revisa Mercado Pago y regístralo.`
+    tipo: 'abono', titulo: cancelada && monto > 0 ? '⚠️ Pago en una reserva cancelada' : monto > 0 ? 'Pago recibido' : 'Pago devuelto', ruta: 'reservas', ref: id,
+    cuerpo: `${nombre} · ${p(Math.abs(monto))} por Mercado Pago. ` + (cancelada && monto > 0 ? 'Reactívala si queda cupo o devuelve el dinero.' : `Lleva ${p(abonado)} de ${p(total)}.`)
   });
 }
 export async function sinAbono({ id, nombre, personas, fecha, horario, libre }) {

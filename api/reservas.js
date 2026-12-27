@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { db, ensureSchema, cors, body, sendMail, planInfo, horaSalida, esc, fmtFecha, baseH, clp, emailShell, syncCupos, PRECIOS } from './_lib.js';
 import { puede, esAdmin } from './_auth.js';
-import { abonoConf, guardarAbono, minimo, expirarSinAbono, HORAS_WEB, HORAS_MANUAL } from './_abono.js';
+import { correoConfirmacion } from './_confirmacion.js';
+import { abonoConf, guardarAbono, minimo, expirarSinAbono, crearCobro, revisarPagos, HORAS_WEB, HORAS_MANUAL } from './_abono.js';
 import { reservaCambio } from './_reservasDrive.js';
 
 export default async function handler(req, res) {
@@ -19,30 +20,29 @@ export default async function handler(req, res) {
       return res.status(200).json({ activo, pct });
     }
     if (req.method === 'GET' && req.query && req.query.pago) {
+      // Al volver de Mercado Pago se le pregunta por el pago, por si su aviso todavía no llega.
+      if (req.query.mp) {
+        const [x] = await q`select id from reservas where token = ${String(req.query.pago)}`;
+        if (x && (await abonoConf(q)).conectada) await revisarPagos(q, x.id, process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`).catch(e => console.error('revisar pago', e && e.message));
+      }
       const [p] = await q`select nombre, fecha::text as fecha, horario, personas, plan, monto, estado, abonado, pago_aviso, pago_vence from reservas where token = ${String(req.query.pago)}`;
       if (!p) return res.status(404).json({ error: 'no existe' });
       const c = await abonoConf(q);
-      return res.status(200).json({ activo: c.activo, link: c.activo ? c.link : null, pct: c.pct, nombre: p.nombre.split(/\s+/)[0], fecha: p.fecha, horario: p.horario,
+      return res.status(200).json({ activo: c.activo, pct: c.pct, nombre: p.nombre.split(/\s+/)[0], fecha: p.fecha, horario: p.horario,
         personas: p.personas, plan: p.plan.replace(/\s*\$.*$/, ''), estado: p.estado, total: p.monto, minimo: minimo(p.monto), abonado: p.abonado, avisado: p.pago_aviso ? p.pago_aviso.monto : 0, vence: p.estado === 'nueva' && !p.abonado && p.pago_vence ? new Date(p.pago_vence).toISOString() : null });
     }
 
-    // ---- Público: "Ya pagué". Solo avisa: el dinero cuenta cuando un admin lo registra mirando Mercado Pago.
+    // ---- Público: pagar una reserva existente (página /pago): crea el cobro y devuelve la dirección de Mercado Pago
     if (req.method === 'POST') {
       const b = await body(req);
-      if (b.accion === 'pago_aviso') {
-        const c = await abonoConf(q);
-        const [p] = await q`select id, nombre, monto, abonado, estado, pago_aviso from reservas where token = ${String(b.r || '')}`;
+      if (b.accion === 'pago_crear') {
+        const [p] = await q`select id, token, nombre, correo, personas, plan, monto, abonado, estado, pago_vence from reservas where token = ${String(b.r || '')}`;
         if (!p) return res.status(404).json({ error: 'no existe' });
-        if (!c.activo || p.estado === 'cancelada' || p.estado === 'completada' || !(p.monto > 0)) return res.status(409).json({ error: 'esta reserva no recibe pagos en línea' });
-        const monto = parseInt(String(b.monto ?? '').replace(/\D/g, ''), 10);
-        if (!(monto >= 1000 && monto <= p.monto)) return res.status(400).json({ error: 'monto inválido' });
-        const operacion = String(b.operacion || '').replace(/[^\w-]/g, '').slice(0, 30) || null;
-        const repetido = p.pago_aviso && Date.now() - Date.parse(p.pago_aviso.en) < 60e3; // doble toque: no repite el aviso
-        await q`update reservas set pago_aviso = ${JSON.stringify({ monto, operacion, en: new Date().toISOString() })}::jsonb where id = ${p.id}`;
-        if (!repetido) await import('./_notif.js').then(m => m.abonoPorRevisar({ id: p.id, nombre: p.nombre, monto, operacion })).catch(() => {});
-        return res.status(200).json({ ok: true });
+        if (!(await abonoConf(q)).activo || p.estado === 'cancelada' || p.estado === 'completada') return res.status(409).json({ error: 'esta reserva no recibe pagos en línea' });
+        try { return res.status(200).json({ ok: true, initPoint: await crearCobro(p, b.modo === 'total' ? 'total' : 'min', process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`) }); }
+        catch (e) { console.error('crear cobro', e && e.message); return res.status(e.status || 502).json({ error: e.status ? e.message : 'Mercado Pago no respondió' }); }
       }
-      // ---- Admin: encender o apagar el cobro y cambiar el link
+      // ---- Admin: encender o apagar el cobro
       if (b.accion === 'abono_config') {
         if (!(await esAdmin(req))) return res.status(401).json({ error: 'no autorizado' });
         try { return res.status(200).json({ ok: true, abono: await guardarAbono(q, b) }); }
@@ -81,7 +81,7 @@ export default async function handler(req, res) {
       if (!antes) return res.status(404).json({ error: 'no existe' });
       // Con el cobro encendido no se confirma nada sin el abono mínimo.
       if (antes.pago_vence && ['confirmada', 'completada'].includes(b.estado) && antes.abonado < minimo(antes.monto) && (await abonoConf(q)).activo) {
-        return res.status(409).json({ error: `Falta el abono mínimo de ${clp(minimo(antes.monto))}. Regístralo en la app (Reservas → Registrar pago).` });
+        return res.status(409).json({ error: `Falta el abono mínimo de ${clp(minimo(antes.monto))}. Regístralo en la app (Reservas → Registrar otro pago).` });
       }
       if (antes.pago_vence && antes.estado === 'cancelada' && b.estado === 'nueva') await q`update reservas set pago_vence = ${venceEn(HORAS_MANUAL)} where id = ${b.id}`; // reactivada: plazo nuevo
       await q`update reservas set estado = ${b.estado} where id = ${b.id}`;
@@ -93,36 +93,7 @@ export default async function handler(req, res) {
       // Correo automático al cliente cuando una reserva de la web pasa a confirmada
       let correoEnviado = null;
       if (antes.estado === 'nueva' && b.estado === 'confirmada' && (antes.origen === 'web' || antes.pago_vence) && /^\S+@\S+\.\S+$/.test(antes.correo)) {
-        const base = process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`;
-        const fichaUrl = `${base}/fichapasajero?r=${antes.token}`;
-        const n = esc(antes.nombre);
-        const btn = (href, txt) => `<p style="margin:16px 0"><a href="${href}" style="background:#5980a6;color:#fff;text-decoration:none;padding:12px 18px;display:inline-block;font-weight:700">${txt}</a></p>`;
-        const pago = (a, b) => antes.abonado > 0 ? `<p style="margin:4px 0">${a}: <b>${clp(antes.abonado)}</b> · ${b}: <b>${clp(Math.max(0, antes.monto - antes.abonado))}</b></p>` : '';
-        const admin = process.env.ADMIN_EMAIL || 'maiporiveradventure@gmail.com';
-        const r = await Promise.allSettled([sendMail({
-          to: antes.correo,
-          replyTo: admin,
-          subject: 'Reserva confirmada / Booking confirmed / Prenotazione confermata — Maipo River Adventure',
-          html: emailShell(`<h2 style="margin:8px 0">Hola ${n}, tu reserva está confirmada</h2>
-            <p style="margin:14px 0 4px"><b>${fmtFecha(antes.fecha, 'es')}</b> · ${esc(antes.horario)} hrs<br>${antes.personas} ${antes.personas === 1 ? 'persona' : 'personas'}</p>
-            ${pago('Pago recibido', 'Saldo pendiente')}
-            <p>Llega 20 minutos antes a nuestra base: ${baseH}. Para agilizar el día, <b>cada pasajero</b> debe completar su ficha de seguridad:</p>
-            ${btn(fichaUrl, 'Completar ficha de seguridad')}
-            <hr style="border:0;border-top:1px solid #c9ccd0;margin:20px 0">
-            <h2 style="margin:8px 0">Hi ${n}, your booking is confirmed</h2>
-            <p style="margin:14px 0 4px"><b>${fmtFecha(antes.fecha, 'en')}</b> · ${esc(antes.horario)}<br>${antes.personas} ${antes.personas === 1 ? 'person' : 'people'}</p>
-            ${pago('Payment received', 'Balance due')}
-            <p>Arrive 20 minutes early at our base: ${baseH}. To speed things up, <b>every passenger</b> must fill in the safety form:</p>
-            ${btn(fichaUrl, 'Fill in the safety form')}
-            <hr style="border:0;border-top:1px solid #c9ccd0;margin:20px 0">
-            <h2 style="margin:8px 0">Ciao ${n}, la tua prenotazione è confermata</h2>
-            <p style="margin:14px 0 4px"><b>${fmtFecha(antes.fecha, 'it')}</b> · ${esc(antes.horario)}<br>${antes.personas} ${antes.personas === 1 ? 'persona' : 'persone'}</p>
-            ${pago('Pagamento ricevuto', 'Saldo da pagare')}
-            <p>Arriva 20 minuti prima alla nostra base: ${baseH}. Per fare più in fretta, <b>ogni passeggero</b> deve compilare il modulo di sicurezza:</p>
-            ${btn(fichaUrl, 'Compila il modulo di sicurezza')}
-            <p style="font-size:13px;color:#5b6167">WhatsApp: <a href="https://wa.me/56976437931">+56 9 7643 7931</a></p>`)
-        })]);
-        correoEnviado = r[0].status === 'fulfilled';
+        correoEnviado = await correoConfirmacion(antes, process.env.PUBLIC_BASE_URL || `https://${req.headers.host}`);
       }
       return res.status(200).json({ ok: true, planilla, correo: correoEnviado });
     }
@@ -266,7 +237,7 @@ export default async function handler(req, res) {
     const [r] = await q`
       insert into reservas (token, nombre, telefono, correo, fecha, horario, personas, plan, tramo, monto, comentarios, cupo_sync, idioma, pago_vence)
       values (${token}, ${nombre}, ${telefono}, ${correo}, ${fecha}, ${hora}, ${personas}, ${plan}, ${tramo}, ${monto}, ${comentarios || null}, ${cupoOk}, ${idioma}, ${abono.activo ? venceEn(HORAS_WEB) : null})
-      returning id`;
+      returning id, pago_vence`;
     if (!cupoOk) import('./_notif.js').then(m => m.cupoSinSincronizar({ nombre, personas, fecha, horario: hora, origen: 'reserva web' })).catch(() => {});
     await reservaCambio(q, r.id);
 
@@ -325,7 +296,10 @@ export default async function handler(req, res) {
       })
     ]);
 
-    return res.status(201).json({ ok: true, id: r.id, fichaUrl, pagoUrl, cupo: cupoOk });
+    // Con cobro: la dirección de Mercado Pago con el monto exacto. Si falla, el cliente sigue a /pago y lo intenta de nuevo.
+    const initPoint = pagoUrl ? await crearCobro({ id: r.id, token, nombre, correo, personas, plan, monto, abonado: 0, estado: 'nueva', pago_vence: r.pago_vence }, b.pago === 'total' ? 'total' : 'min', base)
+      .catch(e => { console.error('crear cobro', e && e.message); return null; }) : null;
+    return res.status(201).json({ ok: true, id: r.id, fichaUrl, pagoUrl, initPoint, cupo: cupoOk });
   } catch (e) {
     console.error('reservas error', e);
     return res.status(500).json({ error: 'error interno' });

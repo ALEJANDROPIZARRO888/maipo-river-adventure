@@ -68,6 +68,10 @@ export function ensureSchema() {
     await q`alter table reservas add column if not exists grupo text`;
     await q`alter table fichas add column if not exists firma_img text`; // firma dibujada (PNG en data URL)
     await q`alter table reservas add column if not exists qr_enviado_en timestamptz`;
+    // Abono en línea (ver _abono.js): lo recibido según el admin, el aviso "Ya pagué" del cliente y el idioma en que reservó.
+    await q`alter table reservas add column if not exists abonado int not null default 0`;
+    await q`alter table reservas add column if not exists pago_aviso jsonb`;
+    await q`alter table reservas add column if not exists idioma text`;
     await q`alter table fichas add column if not exists acompanantes text`;
     // Ficha según la plantilla oficial (ES/EN): peso, 2 contactos de urgencia, declaración de salud Sí/No, embarque y consentimiento de datos.
     await q`alter table fichas add column if not exists peso numeric`;
@@ -183,6 +187,10 @@ export function emailShell(inner) {
 }
 
 // Plan -> tramo y monto (CLP). Rafting cobra por persona; los packs de kayak son precio total.
+// Precio vigente por persona de cada tramo. Las reservas de la web se calculan con esta tabla y no con el precio que manda el
+// navegador, porque de ahí sale el abono. Si cambia un precio: aquí, en index.html y en PLANES de app/app.js.
+export const PRECIOS = { 'Melocotón — San José': 35000, 'San Alfonso — Melocotón': 35000, 'Sección completa': 45000 };
+
 // Nombres vigentes: Sección completa, Sección Extrema y Sección baja. "Full" y "Power" son los nombres antiguos (reservas ya hechas).
 export function planInfo(plan = '', personas = 1) {
   const p = plan.toLowerCase();

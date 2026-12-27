@@ -235,7 +235,7 @@
     function g(n) { var el = f.elements[n]; return el ? String(el.value || '').trim() : ''; }
     return {
       nombre: g('nombre'), telefono: g('telefono'), correo: g('correo'), fecha: g('fecha'),
-      horario: g('horario'), personas: g('personas'), plan: g('plan'), comentarios: g('comentarios') || '-'
+      horario: g('horario'), personas: g('personas'), plan: g('plan'), comentarios: g('comentarios') || '-', idioma: lang()
     };
   }
 
@@ -332,9 +332,41 @@
     return reservarCupo(d.fecha, d.horario, d.personas).then(function (r) { return r.permite ? r : null; });
   }
 
+  // ---------- Abono en línea (se enciende desde la app; ver api/_abono.js) ----------
+  var abono = { activo: false, pct: 50 };
+  function precioPlan() { var m = reservaForm.elements['plan'].value.match(/\$([\d.]+)/); return m ? Number(m[1].replace(/\./g, '')) : 0; }
+  function pintarAbono() {
+    if (!reservaForm || !page) return;
+    var plan = reservaForm.elements['plan'].value, p = precioPlan(), n = parseInt(reservaForm.elements['personas'].value, 10) || 0;
+    page.dataset.abono = abono.activo && (!plan || p) ? '1' : '';
+    var el = document.getElementById('abonoCalc'); if (!el) return;
+    el.hidden = !(abono.activo && p && n > 0);
+    var f = function (x) { return '<b>$' + x.toLocaleString('es-CL') + '</b>'; }, t = f(p * n), a = f(Math.ceil(p * n * abono.pct / 100));
+    el.innerHTML = b3('Total ' + t + ' · abono mínimo ' + a, 'Total ' + t + ' CLP · minimum deposit ' + a + ' CLP', 'Totale ' + t + ' CLP · acconto minimo ' + a + ' CLP');
+  }
+  if (reservaForm) {
+    ['plan', 'personas'].forEach(function (k) { reservaForm.elements[k].addEventListener('input', pintarAbono); });
+    document.querySelectorAll('.planBtn').forEach(function (b) { b.addEventListener('click', pintarAbono); });
+    fetch('/api/reservas?abono=1').then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j && j.activo) { abono = j; pintarAbono(); } }).catch(function () {});
+  }
+  // Con abono: guarda la reserva y pasa a la página de pago. Si el servidor no responde, sigue por WhatsApp como siempre.
+  var reservando = false;
+  function reservarConAbono() {
+    if (reservando) return; reservando = true;
+    confirmarCupo().then(function (r) {
+      if (!r) { reservando = false; return; }
+      var d = fields(); d.cupoWeb = r.restado === true;
+      return fetch('/api/reservas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) })
+        .then(function (x) { if (!x.ok) throw new Error('http ' + x.status); return x.json(); })
+        .then(function (j) { if (j.pagoUrl) { location.href = '/pago' + new URL(j.pagoUrl).search; } else { reservando = false; showSent(); } });
+    }).catch(function () { reservando = false; showFailed(); });
+  }
+
   if (reservaForm) {
     reservaForm.addEventListener('submit', function (e) {
       e.preventDefault();
+      if (page && page.dataset.abono === '1') { reservarConAbono(); return; }
       confirmarCupo().then(function (r) {
         if (!r) return;
         window.open('https://wa.me/' + WA + '?text=' + encodeURIComponent(buildText()), '_blank');

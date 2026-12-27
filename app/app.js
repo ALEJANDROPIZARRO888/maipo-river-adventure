@@ -205,13 +205,13 @@ async function cargarVista() {
   if (admin()) {
     if (v === 'inicio') { [d.dia, d.avisos] = await Promise.all([get('dia', { fecha: S.hoy }), get('avisos')]); }
     else if (v === 'armar') { [d.dia, S.equipo] = await Promise.all([get('dia', { fecha: S.fecha }), get('equipo').then(x => x.equipo)]); }
-    else if (v === 'reservas') d.reservas = (await leer('/api/reservas')).reservas;
+    else if (v === 'reservas') { const x = await leer('/api/reservas'); d.reservas = x.reservas; d.abono = x.abono; }
     else if (v === 'equipo') S.equipo = (await get('equipo')).equipo;
     else if (v === 'pagos') { const [a, b] = rango(S.periodo); d.pagos = await get('pagos', { desde: a, hasta: b }); }
     else if (v === 'avisos') d.avisos = await get('avisos');
     else if (v === 'respaldos') d.respaldos = await get('respaldos');
   } else {
-    if (v === 'reservas' && permiso('reservas')) d.reservas = (await leer('/api/reservas')).reservas;
+    if (v === 'reservas' && permiso('reservas')) { const x = await leer('/api/reservas'); d.reservas = x.reservas; d.abono = x.abono; }
     else if (v === 'armar' && permiso('balsas')) d.dia = await get('dia', { fecha: S.fecha });
     else if (v === 'fotos' && permiso('fotos')) d.fotos = await get('fotos_dia', { fecha: S.fecha });
     else if (v === 'fichas' && permiso('reservas')) d.fichas = (await leer('/api/ficha?lista=1')).fichas;
@@ -868,6 +868,22 @@ const PLANES = [
   ['Sección Extrema (San Alfonso – Melocotón, incluye salto al agua) $35.000 CLP p/p', 'Extrema · San Alfonso–Melocotón · $35.000 p/p', 35000],
   ['Sección baja (Melocotón – San José) $35.000 CLP p/p', 'Sección baja · Melocotón–San José · $35.000 p/p', 35000],
   ['Sección completa (San Alfonso – Las Paulonias) $45.000 CLP p/p', 'Sección completa · San Alfonso–Las Paulonias · $45.000 p/p', 45000]];
+const linkPago = r => location.origin + '/pago?r=' + r.token;
+const POLITICA_ABONO = ['Si el cliente avisa con 48 horas o más: devolución del abono.', 'Si avisa después: puede cambiar la fecha una vez.', 'Si ustedes suspenden por el río o el clima: el cliente elige otra fecha o la devolución total.'];
+function abonoCard() {
+  const a = S.d.abono; if (!a || !admin()) return '';
+  return `<div class="card${a.activo ? '' : ' acento'}"><div class="head"><b>Abono en línea (${a.pct}%)</b><span class="tag">${a.activo ? 'Encendido' : 'Apagado'}</span></div>
+    <div class="small">${a.activo ? 'Al reservar en la web, el cliente pasa a pagar el abono en tu Mercado Pago.' : 'La web recibe reservas sin cobrar. Prueba tu link antes de encenderlo.'}</div>
+    <div class="small" style="word-break:break-all"><a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.link)}</a></div>
+    <div class="row"><button${a.activo ? ' class="ghost"' : ''} data-a="abonoOn" data-on="${a.activo ? 0 : 1}">${a.activo ? 'Apagar' : 'Encender'}</button><button class="ghost" data-a="abonoLink">Cambiar link</button></div></div>`;
+}
+function pagoHtml(r) {
+  if (!(r.monto > 0)) return '';
+  const on = S.d.abono && S.d.abono.activo; if (!on && !r.abonado && !r.pago_aviso) return '';
+  const saldo = Math.max(0, r.monto - r.abonado);
+  return `<div style="margin-top:8px">${r.pago_aviso ? `<b>Avisó un pago de ${clp(r.pago_aviso.monto)}</b>${r.pago_aviso.operacion ? ' · operación ' + esc(r.pago_aviso.operacion) : ''}. Revísalo en Mercado Pago.` : r.abonado ? `Pagado <b>${clp(r.abonado)}</b> · ${saldo ? 'saldo ' + clp(saldo) : '✓ total'}` : `Abono pendiente: mínimo ${clp(r.abono_min)}`}</div>
+    <div class="row"><button${r.pago_aviso ? '' : ' class="ghost"'} data-a="pagoReg" data-id="${r.id}">Registrar pago</button>${on && saldo ? `<button class="ghost" data-a="copiar" data-t="${esc(linkPago(r))}">Copiar link de pago</button>` : ''}</div>`;
+}
 const linkFicha = r => location.origin + '/fichapasajero?r=' + r.token + (r.grupo ? '&grupo=' + encodeURIComponent(r.grupo) : '');
 const textoWsp = r => `Hola! Para la bajada del ${fdate(r.fecha)} a las ${r.horario}, cada persona${r.grupo ? ' de ' + r.grupo : ''} debe llenar su ficha de seguridad antes de subir a la balsa (2 minutos): ${linkFicha(r)}`;
 function formGrupo() {
@@ -895,7 +911,7 @@ function vReservas() {
   const l = S.d.reservas; if (!l) return cargandoTxt;
   const filas = l.filter(r => r.estado !== 'cancelada' && r.estado !== 'completada' && r.fecha.slice(0, 10) >= S.hoy);
   const fichasTot = filas.reduce((a, r) => a + Math.min(r.fichas, r.personas), 0), persTot = filas.reduce((a, r) => a + r.personas, 0);
-  return `<h1>Reservas</h1><p class="muted small">Próximas y activas. Las de la web llegan solas; las de teléfono o WhatsApp las cargas aquí.</p>${errBox()}
+  return `<h1>Reservas</h1><p class="muted small">Próximas y activas. Las de la web llegan solas; las de teléfono o WhatsApp las cargas aquí.</p>${errBox()}${abonoCard()}
     ${S.grupoForm ? formGrupo() : '<div class="row"><button data-a="grupoAbrir">+ Reserva de grupo</button></div>'}
     ${filas.length ? `<div class="muted small" style="margin:10px 0">${fichasTot} de ${persTot} fichas llenas en las próximas reservas</div>` : ''}
     ${filas.length ? filas.map(r => { const nueva = Date.now() - new Date(r.creada) < 15 * 60e3, pct = Math.min(100, Math.round(r.fichas / r.personas * 100)), faltan = Math.max(0, r.personas - r.fichas);
@@ -903,7 +919,8 @@ function vReservas() {
       return `<div class="card${nueva || S.rsvNueva === r.id ? ' acento' : ''}"><div class="head"><b>${esc(r.grupo || r.nombre)}</b><span class="tag st-${esc(r.estado)}">${nueva ? 'NUEVA · ' : ''}${esc(r.estado)}${r.origen === 'manual' ? ' · manual' : ''}</span></div>
       ${r.grupo ? `<div class="small">Responsable: ${esc(r.nombre)}</div>` : ''}
       <div><b>${esc(fdate(r.fecha))}</b> · ${esc(r.horario)} · ${esc(r.tramo)}</div>
-      <div class="muted small">${plural(r.personas, 'persona', 'personas')} · ${clp(r.monto)} estimado · <a href="tel:${esc(r.telefono)}">${esc(r.telefono)}</a>${correoOk ? ' · ' + esc(r.correo) : ''}</div>
+      <div class="muted small">${plural(r.personas, 'persona', 'personas')} · ${clp(r.monto)} estimado · <a href="tel:${esc(r.telefono)}">${esc(r.telefono)}</a>${correoOk ? ' · ' + esc(r.correo) : ''}${r.idioma && r.idioma !== 'es' ? ' · habla ' + (r.idioma === 'it' ? 'italiano' : 'inglés') : ''}</div>
+      ${pagoHtml(r)}
       <div style="margin-top:8px"><b>${r.fichas} de ${r.personas}</b> fichas llenas${faltan ? ` · faltan ${faltan}` : ' · ✓ completas'}</div>
       <div class="bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Fichas llenas"><i style="width:${pct}%"></i></div>
       ${r.comentarios ? `<div class="muted small">“${esc(r.comentarios)}”</div>` : ''}
@@ -1474,6 +1491,23 @@ const A = {
     const r = S.d.reservas.find(x => x.id === +el.dataset.id);
     if (!(await dialogo({ titulo: `¿Enviar el QR a ${r.correo}?`, texto: `Le llega a ${r.nombre} el QR y el link de las fichas para compartir con su grupo.`, si: 'Enviar', no: 'Volver' }))) return;
     await post('reserva_qr', { id: r.id }); aviso('QR enviado', r.correo); S.d.reservas = (await leer('/api/reservas')).reservas; render();
+  },
+  abonoOn: async el => {
+    const on = el.dataset.on === '1';
+    if (!(await dialogo(on ? { titulo: '¿Encender el cobro del abono?', texto: 'Antes, abre tu link y confirma que muestra tu cuenta y deja escribir el monto. Tus clientes verán esta política:', lista: POLITICA_ABONO, si: 'Encender', no: 'Volver' }
+      : { titulo: '¿Apagar el cobro del abono?', texto: 'La web vuelve a recibir reservas sin pago. Los abonos ya registrados se conservan.', si: 'Apagar', no: 'Volver' }))) return;
+    await ejecutar(() => pedir('POST', '/api/reservas', { accion: 'abono_config', activo: on }), on ? 'Abono encendido' : 'Abono apagado');
+  },
+  abonoLink: async () => {
+    const u = await dialogo({ titulo: 'Cambiar link de Mercado Pago', texto: 'Usa "Tu link", el que deja que el cliente escriba el monto.', campo: 'Nuevo link', si: 'Guardar', no: 'Volver' });
+    if (u && u.trim()) await ejecutar(() => pedir('POST', '/api/reservas', { accion: 'abono_config', link: u.trim() }), 'Link guardado');
+  },
+  pagoReg: async el => {
+    const r = S.d.reservas.find(x => x.id === +el.dataset.id), av = r.pago_aviso;
+    const v = await dialogo({ titulo: `Pago de ${r.nombre}`, texto: `Escribe el total recibido hasta ahora, según tu Mercado Pago. Total ${clp(r.monto)}, mínimo ${clp(r.abono_min)}${r.abonado ? ', ya registrado ' + clp(r.abonado) : ''}${av ? '. El cliente avisó ' + clp(av.monto) : ''}. ${r.estado === 'nueva' ? 'Si cubre el mínimo, la reserva se confirma y le llega el correo.' : ''}`, campo: 'Total recibido ($)', si: 'Registrar', no: 'Volver' });
+    if (v === null) return;
+    const n = v.replace(/\D/g, ''); if (!n) { aviso('Escribe un monto'); return; }
+    await ejecutar(() => pedir('PATCH', '/api/reservas', { id: r.id, abonado: +n }), 'Pago registrado');
   },
   rsv: async el => {
     if (el.dataset.e === 'cancelada' && !(await dialogo({ titulo: `¿Cancelar la reserva de ${el.dataset.n}?`, texto: 'Se liberan sus cupos en la planilla.', si: 'Cancelar reserva', no: 'Volver' }))) return;

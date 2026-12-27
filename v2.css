@@ -15,6 +15,10 @@ section[id]{scroll-margin-top:76px}
 /* Idioma: solo se oculta el que no corresponde; el visible conserva su display propio (block, flex…). */
 #page:not([data-lang="en"]) .lang-en,#page:not([data-lang="it"]) .lang-it{display:none!important}
 #page[data-lang="en"] .lang-es,#page[data-lang="it"] .lang-es{display:none!important}
+/* Abono en línea: script.js pone data-abono="1" cuando está encendido y el plan elegido tiene precio. */
+#page:not([data-abono="1"]) .con-abono,#page[data-abono="1"] .sin-abono{display:none!important}
+#page[data-abono="1"] .btn-wa{background:var(--nar);color:var(--osc)}
+.abono-calc{margin:16px 0 0;padding:12px 16px;border-radius:12px;background:#fff4e0;font-size:15px;text-align:center}
 details>summary{list-style:none;cursor:pointer}
 details>summary::-webkit-details-marker{display:none}
 input,select,textarea,button{font-family:inherit}

@@ -41,6 +41,13 @@ export async function reservaNueva({ nombre, personas, fecha, horario, plan }) {
     cuerpo: `${nombre} · ${personas} ${personas === 1 ? 'persona' : 'personas'} · ${dia(fecha)} ${horario} · ${plan}`
   });
 }
+// El cliente dice que ya pagó su abono: hay que mirar Mercado Pago y registrarlo en Reservas.
+export async function abonoPorRevisar({ id, nombre, monto, operacion }) {
+  await notificar(db(), 'admins+reservas', {
+    tipo: 'abono', titulo: 'Abono por revisar', ruta: 'reservas', ref: id,
+    cuerpo: `${nombre} avisó un pago de $${Number(monto).toLocaleString('es-CL')}${operacion ? ' · operación ' + operacion : ''}. Revisa Mercado Pago y regístralo.`
+  });
+}
 export async function fichasCompletas({ titular, total, personas, fecha, horario }) {
   await notificar(db(), 'admins+balsas', {
     tipo: 'fichas', titulo: `Fichas completas: ${titular}`, ruta: 'armar:' + String(fecha).slice(0, 10),

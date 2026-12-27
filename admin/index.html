@@ -155,7 +155,7 @@ function renderList() {
     <div class="card ${esc(r.estado)}">
       <div class="head"><b>${esc(r.nombre)}</b><span class="tag st-${esc(r.estado)}">${esc(r.estado)}${r.origen === 'manual' ? ' · manual' : ''}</span></div>
       <div><b>${esc(fdate(r.fecha))}</b> · ${esc(r.horario)} · ${esc(r.tramo)}</div>
-      <div class="muted">${r.personas} ${r.personas===1?'persona':'personas'} · ${clp(r.monto)} estimado · <a href="tel:${esc(r.telefono)}">${esc(r.telefono)}</a> · ${esc(r.correo)}</div>
+      <div class="muted">${r.personas} ${r.personas===1?'persona':'personas'} · ${clp(r.monto)} estimado${r.abonado ? ' · pagado ' + clp(r.abonado) : ''} · <a href="tel:${esc(r.telefono)}">${esc(r.telefono)}</a> · ${esc(r.correo)}</div>
       <div class="prog">${r.fichas} de ${r.personas} fichas llenas</div>
       ${r.comentarios ? `<div class="muted">“${esc(r.comentarios)}”</div>` : ''}
       <div class="row">

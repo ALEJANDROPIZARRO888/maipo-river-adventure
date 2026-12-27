@@ -210,7 +210,7 @@ function renderFichas() {
 $('qf').oninput = renderFichas; $('reloadf').onclick = loadFichas;
 
 // ---- Salidas: reservas y fichas de cada horario, repartidas en balsas
-const TRAMOS = { san_alfonso_melocoton: 'San Alfonso — Melocotón', melocoton_san_jose: 'Melocotón — San José', seccion_completa: 'Sección completa' };
+const TRAMOS = { san_alfonso_melocoton: 'San Alfonso — Melocotón', melocoton_san_jose: 'Sección baja: Melocotón — San José', seccion_completa: 'Sección completa: San Alfonso — Las Paulonias' };
 const ALERTAS = {
   sobrecupo: 'Hay más personas reservadas que cupos en esta salida.',
   choque_seccion_completa: 'La sección completa sale a las 11:00 y ocupa el día, pero hay otra salida o reserva ese mismo día.'

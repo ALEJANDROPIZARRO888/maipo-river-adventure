@@ -183,13 +183,14 @@ export function emailShell(inner) {
 }
 
 // Plan -> tramo y monto (CLP). Rafting cobra por persona; los packs de kayak son precio total.
+// Nombres vigentes: Sección completa, Sección Extrema y Sección baja. "Full" y "Power" son los nombres antiguos (reservas ya hechas).
 export function planInfo(plan = '', personas = 1) {
   const p = plan.toLowerCase();
   const precio = (plan.match(/\$\s?([\d.]+)/) || [])[1];
   const valor = precio ? parseInt(precio.replace(/\./g, ''), 10) : 0;
-  if (p.includes('full')) return { tramo: 'Sección completa', monto: valor * personas };
+  if (/full|completa/.test(p)) return { tramo: 'Sección completa', monto: valor * personas };
   if (p.includes('extrema')) return { tramo: 'San Alfonso — Melocotón', monto: valor * personas };
-  if (p.includes('power')) return { tramo: 'Melocotón — San José', monto: valor * personas };
+  if (/power|secci[oó]n baja/.test(p)) return { tramo: 'Melocotón — San José', monto: valor * personas };
   if (p.includes('kayak')) return { tramo: 'Clases de kayak', monto: valor };
   return { tramo: 'Por definir', monto: 0 };
 }

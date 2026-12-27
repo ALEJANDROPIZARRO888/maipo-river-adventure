@@ -6,8 +6,8 @@ export const BALSAS_BASE = [8, 6];  // reparto inicial de las 14 plazas; el admi
 export const HORARIOS = ['11:00', '14:00', '17:00'];
 export const TRAMOS = {
   san_alfonso_melocoton: 'San Alfonso — Melocotón',
-  melocoton_san_jose: 'Melocotón — San José',
-  seccion_completa: 'Sección completa'
+  melocoton_san_jose: 'Sección baja: Melocotón — San José',
+  seccion_completa: 'Sección completa: San Alfonso — Las Paulonias'
 };
 // 'publicada' y 'cerrada' llegan con los turnos del personal; por ahora el panel solo maneja estos.
 export const ESTADOS_EDITABLES = ['borrador', 'lista', 'suspendida'];
@@ -72,7 +72,7 @@ export function tramoClave(t = '') {
   const s = String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   if (/completa|full/.test(s)) return 'seccion_completa';
   if (/san alfonso|extrema/.test(s)) return 'san_alfonso_melocoton';
-  if (/san jose|power/.test(s)) return 'melocoton_san_jose';
+  if (/san jose|power|seccion baja/.test(s)) return 'melocoton_san_jose';
   return null;
 }
 

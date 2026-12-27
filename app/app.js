@@ -14,7 +14,7 @@ const FN = { guia: 'Guía de balsa', seguridad: 'Kayak de seguridad', conductor:
 const FN_C = { guia: 'Guía', seguridad: 'Kayak', conductor: 'Conductor' };
 const FN_L = { guia: 'guía', seguridad: 'kayak de seguridad', conductor: 'conductor / fotógrafo' };
 const VER = { guia: 'Ver mi bote', seguridad: 'Ver mi kayak', conductor: 'Ver mi turno' };
-const TRAMOS = { san_alfonso_melocoton: 'San Alfonso — Melocotón', melocoton_san_jose: 'Melocotón — San José', seccion_completa: 'Sección completa' };
+const TRAMOS = { san_alfonso_melocoton: 'San Alfonso — Melocotón', melocoton_san_jose: 'Sección baja: Melocotón — San José', seccion_completa: 'Sección completa: San Alfonso — Las Paulonias' };
 const ESTADO = { borrador: 'sin enviar', asignado: 'esperando respuesta', aceptado: 'aceptó', rechazado: 'rechazó', cerrado: 'cerrado', pagado: 'pagado' };
 const SIN_CONDICION = /^(ninguna?|none|no|n\/a|-)$/i;
 const conCondicion = m => !!m && !SIN_CONDICION.test(String(m).trim());
@@ -866,8 +866,8 @@ function vArmar() {
 // ---- Reservas (admin)
 const PLANES = [
   ['Sección Extrema (San Alfonso – Melocotón, incluye salto al agua) $35.000 CLP p/p', 'Extrema · San Alfonso–Melocotón · $35.000 p/p', 35000],
-  ['Sección Power (Melocotón – San José) $30.000 CLP p/p', 'Power · Melocotón–San José · $30.000 p/p', 30000],
-  ['Full Sección (San Alfonso – San José) $50.000 CLP p/p', 'Full · San Alfonso–San José · $50.000 p/p', 50000]];
+  ['Sección baja (Melocotón – San José) $35.000 CLP p/p', 'Sección baja · Melocotón–San José · $35.000 p/p', 35000],
+  ['Sección completa (San Alfonso – Las Paulonias) $45.000 CLP p/p', 'Sección completa · San Alfonso–Las Paulonias · $45.000 p/p', 45000]];
 const linkFicha = r => location.origin + '/fichapasajero?r=' + r.token + (r.grupo ? '&grupo=' + encodeURIComponent(r.grupo) : '');
 const textoWsp = r => `Hola! Para la bajada del ${fdate(r.fecha)} a las ${r.horario}, cada persona${r.grupo ? ' de ' + r.grupo : ''} debe llenar su ficha de seguridad antes de subir a la balsa (2 minutos): ${linkFicha(r)}`;
 function formGrupo() {

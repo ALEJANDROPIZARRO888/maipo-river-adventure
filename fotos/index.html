@@ -49,7 +49,7 @@
   const tk = new URLSearchParams(location.search).get('a') || '';
   const bajar = u => u + (u.includes('?') ? '&' : '?') + 'download=1';
   let fotos = [], i = 0;
-  const TRAMOS = { san_alfonso_melocoton: 'San Alfonso — Melocotón', melocoton_san_jose: 'Melocotón — San José', seccion_completa: 'Sección completa' };
+  const TRAMOS = { san_alfonso_melocoton: 'San Alfonso — Melocotón', melocoton_san_jose: 'Sección baja: Melocotón — San José', seccion_completa: 'Sección completa: San Alfonso — Las Paulonias' };
   function abrir(n) { i = (n + fotos.length) % fotos.length; $('#ver-img').src = fotos[i].url; $('#ver-bajar').href = bajar(fotos[i].url); $('#ver').hidden = false; }
   $('#cerrar').onclick = () => { $('#ver').hidden = true; };
   $('#ant').onclick = () => abrir(i - 1); $('#sig').onclick = () => abrir(i + 1);

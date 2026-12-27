@@ -40,7 +40,7 @@
   const $ = s => document.querySelector(s);
   const tk = new URLSearchParams(location.search).get('v') || '';
   const clp = n => '$' + Number(n || 0).toLocaleString('es-CL');
-  const TRAMOS = { san_alfonso_melocoton: 'San Alfonso — Melocotón', melocoton_san_jose: 'Melocotón — San José', seccion_completa: 'Sección completa' };
+  const TRAMOS = { san_alfonso_melocoton: 'San Alfonso — Melocotón', melocoton_san_jose: 'Sección baja: Melocotón — San José', seccion_completa: 'Sección completa: San Alfonso — Las Paulonias' };
   const msg = t => { const p = document.createElement('p'); p.textContent = t; $('#cuerpo').replaceChildren(p); };
   fetch('/api/videos?v=' + encodeURIComponent(tk)).then(async r => {
     const j = await r.json().catch(() => ({}));

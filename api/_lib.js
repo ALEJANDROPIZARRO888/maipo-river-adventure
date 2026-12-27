@@ -192,7 +192,7 @@ export function emailShell(inner) {
 // navegador, porque de ahí sale el abono. Si cambia un precio: aquí, en index.html y en PLANES de app/app.js.
 export const PRECIOS = { 'Melocotón — San José': 35000, 'San Alfonso — Melocotón': 35000, 'Sección completa': 45000 };
 
-// Nombres vigentes: Sección completa, Sección Extrema y Sección baja. "Full" y "Power" son los nombres antiguos (reservas ya hechas).
+// Nombres vigentes: Sección completa y Sección baja. Extrema ya no se vende (dic-2026), se reconoce por las reservas ya hechas. "Full" y "Power" son los nombres antiguos (reservas ya hechas).
 export function planInfo(plan = '', personas = 1) {
   const p = plan.toLowerCase();
   const precio = (plan.match(/\$\s?([\d.]+)/) || [])[1];

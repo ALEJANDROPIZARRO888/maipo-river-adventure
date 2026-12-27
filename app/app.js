@@ -865,7 +865,6 @@ function vArmar() {
 
 // ---- Reservas (admin)
 const PLANES = [
-  ['Sección Extrema (San Alfonso – Melocotón, incluye salto al agua) $35.000 CLP p/p', 'Extrema · San Alfonso–Melocotón · $35.000 p/p', 35000],
   ['Sección baja (Melocotón – San José) $35.000 CLP p/p', 'Sección baja · Melocotón–San José · $35.000 p/p', 35000],
   ['Sección completa (San Alfonso – Las Paulonias) $45.000 CLP p/p', 'Sección completa · San Alfonso–Las Paulonias · $45.000 p/p', 45000]];
 const linkPago = r => location.origin + '/pago?r=' + r.token;

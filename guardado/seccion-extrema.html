@@ -1,0 +1,22 @@
+<!--
+  SECCIÓN EXTREMA (San Alfonso - Melocotón, $35.000): guardada, NO publicada (guardado/ está en .vercelignore).
+  Se sacó de la venta el 26 de diciembre de 2026. Para volver a ofrecerla:
+    1. Tarjeta -> index.html, dentro de <div class="cards">, entre Sección baja y Sección completa; 3 columnas en v3.css (.cards).
+    2. Opción  -> index.html, <select name="plan">, y en PLANES de app/app.js.
+    3. Textos  -> "Dos tramos" vuelve a "Tres tramos" y la duración en preguntas frecuentes (ES/EN/IT).
+  El servidor (api/) sigue reconociendo el plan para las reservas antiguas.
+-->
+      <article class="card" style="--c:#d97a00">
+      <div class="card-panel">
+        <div class="card-tag"><span class="lang-es">Incluye salto al agua</span><span class="lang-en">Includes a cliff jump</span><span class="lang-it">Include un tuffo nel fiume</span></div>
+        <h3>Sección Extrema</h3>
+        <p class="card-tramo">San Alfonso — Melocotón · 6,5 km</p>
+        <p class="card-desc"><span class="lang-es">Los rápidos más fuertes del tramo y un salto al agua para los valientes.</span><span class="lang-en">The strongest rapids of the run and a cliff jump for the brave.</span><span class="lang-it">Le rapide più forti del percorso e un tuffo nel fiume per i più coraggiosi.</span></p>
+        <details class="card-det"><summary><span class="lang-es">Ver detalles</span><span class="lang-en">See details</span><span class="lang-it">Vedi dettagli</span> <span aria-hidden="true">+</span></summary>
+          <p class="card-dur"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span class="lang-es">2,5 horas en total · 1 hora aprox. de descenso</span><span class="lang-en">2.5 hours total · about 1 hour on the river</span><span class="lang-it">2,5 ore in totale · circa 1 ora sul fiume</span></p><ul><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="lang-es">Incluye salto al agua</span><span class="lang-en">Includes a cliff jump</span><span class="lang-it">Include un tuffo nel fiume</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="lang-es">Máxima adrenalina y rápidos fuertes</span><span class="lang-en">Peak adrenaline, big rapids</span><span class="lang-it">Massima adrenalina e rapide forti</span></li><li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="lang-es">Recomendado con algo de experiencia</span><span class="lang-en">Best with some experience</span><span class="lang-it">Consigliata con un po’ di esperienza</span></li></ul></details>
+        <button class="planBtn btn btn-blanco" type="button" data-plan="Sección Extrema (San Alfonso – Melocotón, incluye salto al agua) $35.000 CLP p/p"><span class="lang-es">Reservar este plan</span><span class="lang-en">Book this trip</span><span class="lang-it">Prenota questa discesa</span> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        <p class="card-precio"><b>$35.000</b> <span class="lang-es">CLP p/p</span><span class="lang-en">CLP p/p</span><span class="lang-it">CLP a persona</span></p>
+      </div>
+      <div class="card-foto"><img src="/aventura-rafting.jpg" alt="Pasajeros remando en un rápido fuerte del Maipo" loading="lazy"></div>
+    </article>
+            <option value="Sección Extrema (San Alfonso – Melocotón, incluye salto al agua) $35.000 CLP p/p">Sección Extrema · San Alfonso–Melocotón — $35.000 CLP</option>
